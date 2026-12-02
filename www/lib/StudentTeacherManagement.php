@@ -77,7 +77,7 @@ class StudentTeacherManagement {
 
     public static function ensureTeacherProfile(?UserContext $ctx, int $userId, array $fields = []): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         $st = self::pdo()->prepare(
             'INSERT INTO teacher_profiles (user_id, bio, gender)
@@ -100,7 +100,7 @@ class StudentTeacherManagement {
      */
     public static function demographicForStudent(?UserContext $ctx, int $userId): ?string {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         $st = self::pdo()->prepare('SELECT demographic FROM student_profiles WHERE user_id = ?');
         $st->execute([$userId]);
@@ -118,7 +118,7 @@ class StudentTeacherManagement {
      */
     public static function setStudentDemographic(?UserContext $ctx, int $userId, ?string $code): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         $code = self::orNull($code);
         if ($code !== null && !isset(self::DEMOGRAPHIC_LABELS[$code])) {
@@ -142,7 +142,7 @@ class StudentTeacherManagement {
 
     public static function removeStudentProfile(?UserContext $ctx, int $userId): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         self::pdo()->prepare('DELETE FROM student_profiles WHERE user_id = ?')->execute([$userId]);
         self::log($ctx, 'student.profile_removed', ['user_id' => $userId]);
@@ -150,7 +150,7 @@ class StudentTeacherManagement {
 
     public static function removeTeacherProfile(?UserContext $ctx, int $userId): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         self::pdo()->prepare('DELETE FROM teacher_profiles WHERE user_id = ?')->execute([$userId]);
         self::log($ctx, 'teacher.profile_removed', ['user_id' => $userId]);
@@ -240,7 +240,7 @@ class StudentTeacherManagement {
 
     public static function unlinkParentChild(?UserContext $ctx, int $parentUserId, int $childUserId): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         self::pdo()->prepare('DELETE FROM parenthood WHERE parent_user_id = ? AND child_user_id = ?')
             ->execute([$parentUserId, $childUserId]);
@@ -478,5 +478,111 @@ class StudentTeacherManagement {
         } catch (\Throwable $e) {
             // Best-effort logging; never disrupt the main flow.
         }
+    }
+
+    // ── Adding a student or a teacher (Admin > Students / Teachers > Add) ──
+
+    /**
+     * Add a student. An email that already belongs to an account adopts that
+     * account (restoring it if it was deleted) rather than failing, and marks
+     * it as a student. Instruments are merged, never dropped.
+     *
+     * $data: first_name, last_name (required); email, cell_phone, suffix,
+     * preferred_name, class_of, date_of_birth, experience_level, school_name,
+     * grade, instrument_ids (array). Returns ['id' => int, 'existed' => bool].
+     */
+    public static function createStudent(UserContext $ctx, array $data): array {
+        require_once __DIR__ . '/UserManagement.php';
+        $person = UserManagement::adoptOrCreatePerson($ctx, $data);
+        $userId = (int)$person['id'];
+        self::ensureStudentProfile($ctx, $userId, [
+            'date_of_birth' => $data['date_of_birth'] ?? null,
+            'class_of' => $data['class_of'] ?? null,
+            'experience_level' => $data['experience_level'] ?? null,
+            'school_name' => $data['school_name'] ?? null,
+            'grade' => $data['grade'] ?? null,
+        ]);
+        InstrumentCatalog::addStudentInstruments($ctx, $userId, array_map('intval', (array)($data['instrument_ids'] ?? [])));
+        return ['id' => $userId, 'existed' => (bool)$person['existed']];
+    }
+
+    /**
+     * Add a teacher, adopting an existing account by email as createStudent
+     * does. $data: first_name, last_name (required); email, cell_phone,
+     * suffix, preferred_name, bio, gender, instrument_ids (array).
+     * Returns ['id' => int, 'existed' => bool].
+     */
+    public static function createTeacher(UserContext $ctx, array $data): array {
+        require_once __DIR__ . '/UserManagement.php';
+        $person = UserManagement::adoptOrCreatePerson($ctx, $data);
+        $userId = (int)$person['id'];
+        self::ensureTeacherProfile($ctx, $userId, [
+            'bio' => $data['bio'] ?? null,
+            'gender' => $data['gender'] ?? null,
+        ]);
+        InstrumentCatalog::addTeacherInstruments($ctx, $userId, array_map('intval', (array)($data['instrument_ids'] ?? [])));
+        return ['id' => $userId, 'existed' => (bool)$person['existed']];
+    }
+
+    /** The student_profiles row, or null when the user is not a student. */
+    public static function findStudentProfile(int $userId): ?array {
+        $st = self::pdo()->prepare('SELECT * FROM student_profiles WHERE user_id = ?');
+        $st->execute([$userId]);
+        return $st->fetch() ?: null;
+    }
+
+    /** The teacher_profiles row, or null when the user is not a teacher. */
+    public static function findTeacherProfile(int $userId): ?array {
+        $st = self::pdo()->prepare('SELECT * FROM teacher_profiles WHERE user_id = ?');
+        $st->execute([$userId]);
+        return $st->fetch() ?: null;
+    }
+
+    // ── Who may see a student (the API's read rule; pages may adopt it) ───
+
+    /**
+     * Admins, the student themselves, their parents, and a teacher who
+     * teaches them: one with a reservation for them, or a lesson of theirs
+     * to teach (a substitute included), in a semester that has not ended.
+     */
+    public static function canViewStudent(?UserContext $ctx, int $studentUserId): bool {
+        if (!$ctx) {
+            return false;
+        }
+        if ($ctx->admin || $ctx->id === $studentUserId || self::isParentOf($ctx->id, $studentUserId)) {
+            return true;
+        }
+        return self::teachesStudent($ctx->id, $studentUserId);
+    }
+
+    public static function assertCanViewStudent(?UserContext $ctx, int $studentUserId): void {
+        if (!self::canViewStudent($ctx, $studentUserId)) {
+            throw new ForbiddenException('That student is not yours to see.');
+        }
+    }
+
+    /** Does this teacher teach this student in a semester that has not ended? */
+    public static function teachesStudent(int $teacherUserId, int $studentUserId): bool {
+        $st = self::pdo()->prepare(
+            "SELECT 1 FROM semester_lesson_reservations r
+             JOIN semesters s ON s.id = r.semester_id
+             WHERE r.student_user_id = ? AND r.teacher_user_id = ? AND r.status <> 'deleted' AND s.end_date >= CURDATE()
+             LIMIT 1"
+        );
+        $st->execute([$studentUserId, $teacherUserId]);
+        if ($st->fetchColumn()) {
+            return true;
+        }
+        $st = self::pdo()->prepare(
+            'SELECT 1 FROM lessons l
+             LEFT JOIN semester_lesson_reservations r ON r.id = l.semester_lesson_reservation_id
+             JOIN semesters s ON s.id = COALESCE(r.semester_id, l.semester_id)
+             WHERE COALESCE(r.student_user_id, l.student_user_id) = ?
+               AND COALESCE(l.substitute_teacher_user_id, r.teacher_user_id, l.teacher_user_id) = ?
+               AND s.end_date >= CURDATE()
+             LIMIT 1'
+        );
+        $st->execute([$studentUserId, $teacherUserId]);
+        return (bool)$st->fetchColumn();
     }
 }

@@ -91,7 +91,7 @@ class LocationCsvImport {
 
     public static function commit(?UserContext $ctx, array $validatedRows, array $context = []): array {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         $created = 0;
         $updated = 0;

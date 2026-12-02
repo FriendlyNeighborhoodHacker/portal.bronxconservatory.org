@@ -88,14 +88,14 @@ class ResourceManagement {
     /** Remove a resource (its creator or an admin). The private file goes too. */
     public static function deleteResource(?UserContext $ctx, int $resourceId): void {
         if (!$ctx) {
-            throw new RuntimeException('Login required');
+            throw new ForbiddenException('Login required');
         }
         $resource = self::find($resourceId);
         if (!$resource) {
-            throw new InvalidArgumentException('Resource not found.');
+            throw new NotFoundException('Resource not found.');
         }
         if (!self::canUserDelete($ctx, $resource)) {
-            throw new RuntimeException('Only the person who added a material may remove it.');
+            throw new ForbiddenException('Only the person who added a material may remove it.');
         }
         self::pdo()->prepare('DELETE FROM lesson_resources WHERE id=?')->execute([$resourceId]);
         if (!empty($resource['private_file_id'])) {
@@ -218,17 +218,17 @@ class ResourceManagement {
     /** @return array the lesson row */
     private static function assertCanAddToLesson(?UserContext $ctx, int $lessonId): array {
         if (!$ctx) {
-            throw new RuntimeException('Login required');
+            throw new ForbiddenException('Login required');
         }
         $lesson = LessonManagement::getLesson($lessonId);
         if (!$lesson) {
-            throw new InvalidArgumentException('Lesson not found.');
+            throw new NotFoundException('Lesson not found.');
         }
         // Same circle as notes: anyone who may see the lesson may add to it —
         // its teacher, an admin, the student, and their parents — so a student
         // can attach their own practice recording to the thread.
         if (!$ctx->admin && !LessonManagement::canUserViewLesson($ctx->id, $lessonId)) {
-            throw new RuntimeException('Only people on this lesson may add materials.');
+            throw new ForbiddenException('Only people on this lesson may add materials.');
         }
         return $lesson;
     }

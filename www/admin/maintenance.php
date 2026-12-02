@@ -55,6 +55,14 @@ $tools = [
             : 'Not enabled here — set REAL_DATA_DIR in config.local.php',
     ],
     [
+        'path' => '/admin/api_tokens.php',
+        'label' => 'API Tokens',
+        'blurb' => 'Every token that lets a program or an AI agent act as someone, with Revoke.',
+        'note' => (defined('MCP_ALLOW_URL_TOKEN') && MCP_ALLOW_URL_TOKEN === true)
+            ? 'Connector tokens (a token in the MCP address) are ON'
+            : 'Connector tokens (a token in the MCP address) are off',
+    ],
+    [
         'path' => '/admin/installment_fees.php',
         'label' => 'Installment Fee Sweep',
         'blurb' => 'Preview and run the daily job that charges the installment plan fee to unpaid accounts.',

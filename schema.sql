@@ -139,18 +139,68 @@ ALTER TABLE users
     FOREIGN KEY (photo_public_file_id) REFERENCES public_files(id) ON DELETE SET NULL;
 
 -- ===== Activity Log =====
+-- Every write and login: who did it (user_id), what (action_type), and how it
+-- arrived (via). A change an AI agent made for someone is logged under that
+-- person, with via = 'mcp' and the token it used, so "she did it" and "her
+-- agent did it" can be told apart and filtered.
 CREATE TABLE activity_log (
   id INT AUTO_INCREMENT PRIMARY KEY,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   user_id INT NULL,
   action_type VARCHAR(64) NOT NULL,
   json_metadata LONGTEXT NULL,
+  via VARCHAR(10) NOT NULL DEFAULT 'web' COMMENT 'How the action arrived: web (a page), api (a direct call to www/api/), mcp (an AI agent, through www/mcp/), cron (a scheduled job or command-line script)',
+  api_token_id INT DEFAULT NULL COMMENT 'For api and mcp: the api_tokens row that was used (kept as a number so the log survives the token)',
   CONSTRAINT fk_activity_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE INDEX idx_al_created_at ON activity_log(created_at);
 CREATE INDEX idx_al_user_id ON activity_log(user_id);
 CREATE INDEX idx_al_action_type ON activity_log(action_type);
+CREATE INDEX idx_al_via ON activity_log(via);
+
+-- ===== API tokens =====
+-- How a program calls www/api/ (and an AI agent calls www/mcp/) as a person
+-- (docs/api-spec.md section 2). A token belongs to a real user and can do what that
+-- user can do on the site; there are no bot accounts. Only the SHA-256 of a
+-- token is stored, so it is shown exactly once, when it is made.
+--   kind 'header' is sent as "Authorization: Bearer <token>".
+--   kind 'url' ("connector token") is the only kind accepted in the MCP
+--     address (?token=), and only where MCP_ALLOW_URL_TOKEN is on; it must
+--     have an expiry.
+--   'oauth' and 'app_session' are reserved for the OAuth flow and an app login.
+-- scopes: '*' = whatever the user may do; otherwise a space-separated list
+-- that narrows this one token (ApiTokens::SCOPES). New tokens default to 'read'.
+CREATE TABLE api_tokens (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL COMMENT 'The account the token acts as',
+  kind VARCHAR(20) NOT NULL DEFAULT 'header' COMMENT 'header | url | oauth | app_session',
+  name VARCHAR(100) NOT NULL COMMENT 'What it is for, e.g. "Claude connector"',
+  token_hash CHAR(64) NOT NULL COMMENT 'SHA-256 of the token; the token itself is never stored',
+  scopes VARCHAR(1000) NOT NULL DEFAULT 'read',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_used_at DATETIME DEFAULT NULL,
+  expires_at DATETIME DEFAULT NULL COMMENT 'NULL = no expiry',
+  revoked_at DATETIME DEFAULT NULL,
+  UNIQUE KEY uq_api_tokens_hash (token_hash),
+  KEY idx_api_tokens_user (user_id),
+  CONSTRAINT fk_api_tokens_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- An API write that posts money carries a request_id the caller makes up.
+-- The first answer is kept here, so sending the same request again (a
+-- program retrying after a timeout) returns that answer and posts nothing.
+CREATE TABLE api_requests (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL COMMENT 'The caller; a request_id is unique per person',
+  request_id VARCHAR(100) NOT NULL,
+  endpoint VARCHAR(100) NOT NULL COMMENT 'e.g. billing/record_payment',
+  params_hash CHAR(64) NOT NULL COMMENT 'SHA-256 of the parameters, so a reused id with different contents is refused',
+  response_json LONGTEXT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_api_requests (user_id, request_id),
+  CONSTRAINT fk_api_requests_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
 
 -- ===== Email Log =====
 CREATE TABLE emails_sent (

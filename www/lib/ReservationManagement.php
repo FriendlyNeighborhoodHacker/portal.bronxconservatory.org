@@ -704,7 +704,7 @@ class ReservationManagement {
         $st->execute([$reservationId]);
         $row = $st->fetch();
         if (!$row) {
-            throw new InvalidArgumentException('Reservation not found.');
+            throw new NotFoundException('Reservation not found.');
         }
         return $row;
     }
@@ -781,7 +781,7 @@ class ReservationManagement {
             $semesterId, $teacherUserId, $dayOfWeek, $startTime, $durationMinutes, $exclude
         );
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict);
+            throw new ConflictException($conflict);
         }
 
         $dates = $onlyDates ?? array_column(
@@ -792,7 +792,7 @@ class ReservationManagement {
             $teacherUserId, $dates, $startTime, $durationMinutes, $exclude
         );
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict);
+            throw new ConflictException($conflict);
         }
     }
 
@@ -892,7 +892,7 @@ class ReservationManagement {
 
     private static function assertAdmin(?UserContext $ctx): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
     }
 
@@ -902,5 +902,125 @@ class ReservationManagement {
         } catch (\Throwable $e) {
             // Best-effort logging; never disrupt the main flow.
         }
+    }
+
+    // ── Review before posting (see Billing::assertExpectedTotal) ──────────
+
+    /**
+     * What moving this reservation to $newStatus would post to the student's
+     * ledger. 'kind' is 'charges' (confirming), 'reversal' (leaving
+     * confirmed) or 'none' (between the two pending states, or no change);
+     * 'total_cents' is what would post, 0 for 'none'.
+     */
+    public static function statusChangeReview(int $reservationId, string $newStatus, bool $includeInstallmentFee = false): array {
+        $r = self::requireReservation($reservationId);
+        if ($r['status'] === 'deleted') {
+            throw new RuntimeException('This reservation was deleted.');
+        }
+        if (!in_array($newStatus, self::STATUSES, true)) {
+            throw new InvalidArgumentException('Unknown reservation status.');
+        }
+        $base = ['reservation_id' => $reservationId, 'from_status' => (string)$r['status'], 'to_status' => $newStatus];
+        if ($newStatus === 'confirmed' && $r['status'] !== 'confirmed') {
+            return $base + Billing::confirmationChargesReview(
+                (int)$r['student_user_id'], (int)$r['semester_id'], (int)$r['duration_minutes'],
+                self::lateStartLessonCount(
+                    (int)$r['semester_id'], (int)$r['location_id'], (int)$r['day_of_week'],
+                    $r['first_lesson_date'] !== null ? (string)$r['first_lesson_date'] : null
+                ),
+                (int)$r['location_id'], $includeInstallmentFee
+            );
+        }
+        if ($r['status'] === 'confirmed' && $newStatus !== 'confirmed') {
+            return $base + Billing::reversalReview((int)$r['student_user_id'], (int)$r['semester_id'], $reservationId);
+        }
+        return $base + ['kind' => 'none', 'lines' => [], 'total_cents' => 0];
+    }
+
+    /**
+     * setStatus for a caller that reviewed the charges first:
+     * $expectedTotalCents is statusChangeReview()'s total_cents. Refused with
+     * a ConflictException, and nothing changed, when that is no longer what
+     * would post. Returns the review that was applied.
+     */
+    public static function setStatusReviewed(?UserContext $ctx, int $reservationId, string $newStatus, int $expectedTotalCents, array $options = []): array {
+        self::assertAdmin($ctx);
+        $review = self::statusChangeReview($reservationId, $newStatus, (bool)($options['include_installment_fee'] ?? false));
+        Billing::assertExpectedTotal($expectedTotalCents, (int)$review['total_cents'], $newStatus === 'confirmed' ? 'Confirming this reservation' : 'Changing this reservation\'s status');
+        self::setStatus($ctx, $reservationId, $newStatus, $options);
+        return $review;
+    }
+
+    /** What deleting this reservation would credit back: a reversal for a confirmed one, nothing otherwise. */
+    public static function deleteReview(int $reservationId): array {
+        $r = self::requireReservation($reservationId);
+        $base = ['reservation_id' => $reservationId, 'from_status' => (string)$r['status'], 'to_status' => 'deleted'];
+        if ($r['status'] === 'confirmed') {
+            return $base + Billing::reversalReview((int)$r['student_user_id'], (int)$r['semester_id'], $reservationId);
+        }
+        return $base + ['kind' => 'none', 'lines' => [], 'total_cents' => 0];
+    }
+
+    /** deleteReservation for a caller that reviewed the reversal first (see setStatusReviewed). */
+    public static function deleteReservationReviewed(?UserContext $ctx, int $reservationId, int $expectedTotalCents): array {
+        self::assertAdmin($ctx);
+        $review = self::deleteReview($reservationId);
+        Billing::assertExpectedTotal($expectedTotalCents, (int)$review['total_cents'], 'Deleting this reservation');
+        self::deleteReservation($ctx, $reservationId);
+        return $review;
+    }
+
+    /**
+     * The default refund and new charge for changing a CONFIRMED
+     * reservation's lesson length: Billing::durationChangeLedgerCalculation
+     * with the reservation's own details filled in.
+     */
+    public static function durationChangeReview(int $reservationId, int $newDurationMinutes): array {
+        $r = self::requireReservation($reservationId);
+        if ($r['status'] !== 'confirmed') {
+            throw new InvalidArgumentException('Only confirmed reservations can have duration-change accounting applied.');
+        }
+        if ($newDurationMinutes <= 0 || $newDurationMinutes > 240) {
+            throw new InvalidArgumentException('Duration looks invalid.');
+        }
+        if ($newDurationMinutes === (int)$r['duration_minutes']) {
+            throw new InvalidArgumentException('Duration has not changed.');
+        }
+        return ['reservation_id' => $reservationId, 'student_user_id' => (int)$r['student_user_id'],
+                'original_duration_minutes' => (int)$r['duration_minutes'], 'new_duration_minutes' => $newDurationMinutes]
+            + Billing::durationChangeLedgerCalculation($reservationId, (int)$r['semester_id'], (int)$r['duration_minutes'], $newDurationMinutes);
+    }
+
+    /**
+     * Change a CONFIRMED reservation's lesson length and post the refund and
+     * the new charge the admin reviewed (either may have been adjusted, or
+     * be 0). The length goes first: it is the step a clash can refuse, and
+     * money must not move for a change that did not happen.
+     */
+    public static function changeConfirmedDuration(?UserContext $ctx, int $reservationId, int $newDurationMinutes, int $refundCents, int $newChargeCents): void {
+        self::assertAdmin($ctx);
+        if ($refundCents < 0 || $newChargeCents < 0) {
+            throw new InvalidArgumentException('Refund and new charge must be non-negative dollar amounts.');
+        }
+        $r = self::requireReservation($reservationId);
+        if ($r['status'] !== 'confirmed') {
+            throw new InvalidArgumentException('Only confirmed reservations can have duration-change accounting applied.');
+        }
+        $originalDuration = (int)$r['duration_minutes'];
+        if ($newDurationMinutes === $originalDuration) {
+            throw new InvalidArgumentException('Duration has not changed.');
+        }
+        self::updateReservation($ctx, $reservationId, ['duration_minutes' => $newDurationMinutes]);
+        Billing::postDurationChangeEntries(
+            $ctx, (int)$r['student_user_id'], (int)$r['semester_id'],
+            $refundCents, $newChargeCents, $originalDuration, $newDurationMinutes
+        );
+    }
+
+    /** A reservation's lessons, in date order (for the reservation's own page of an API). */
+    public static function lessonIdsForReservation(int $reservationId): array {
+        $st = self::pdo()->prepare('SELECT id FROM lessons WHERE semester_lesson_reservation_id = ? ORDER BY start_datetime');
+        $st->execute([$reservationId]);
+        return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     }
 }

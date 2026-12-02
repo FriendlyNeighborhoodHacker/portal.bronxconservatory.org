@@ -287,7 +287,7 @@ class InquiryManagement {
     public static function saveContactAndAddress(?UserContext $ctx, int $id, array $contact, array $address): void {
         self::assertAdmin($ctx);
         if (!self::find($id)) {
-            throw new InvalidArgumentException('That form is no longer here.');
+            throw new NotFoundException('That form is no longer here.');
         }
         $error = self::validateContact($contact, false) ?? self::validateAddress($address, false);
         if ($error !== null) {
@@ -359,7 +359,7 @@ class InquiryManagement {
     public static function addNote(?UserContext $ctx, int $id, string $body): int {
         self::assertAdmin($ctx);
         if (!self::find($id)) {
-            throw new InvalidArgumentException('That form is no longer here.');
+            throw new NotFoundException('That form is no longer here.');
         }
         $body = trim($body);
         if ($body === '') {
@@ -636,7 +636,7 @@ class InquiryManagement {
 
     private static function assertAdmin(?UserContext $ctx): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
     }
 

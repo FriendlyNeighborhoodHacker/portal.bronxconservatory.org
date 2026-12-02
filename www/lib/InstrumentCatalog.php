@@ -71,7 +71,7 @@ class InstrumentCatalog {
 
     public static function setTeacherInstruments(?UserContext $ctx, int $teacherUserId, array $instrumentIds): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         self::setInstruments('teacher_instruments', 'teacher_user_id', $teacherUserId, $instrumentIds);
         self::log($ctx, 'teacher.set_instruments', ['teacher_user_id' => $teacherUserId, 'instrument_ids' => array_values($instrumentIds)]);
@@ -85,7 +85,7 @@ class InstrumentCatalog {
 
     public static function addTeacherInstruments(?UserContext $ctx, int $teacherUserId, array $instrumentIds): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         self::addInstruments('teacher_instruments', 'teacher_user_id', $teacherUserId, $instrumentIds);
         self::log($ctx, 'teacher.add_instruments', ['teacher_user_id' => $teacherUserId, 'instrument_ids' => array_values($instrumentIds)]);

@@ -80,30 +80,13 @@ foreach ($postedStudents as $leadStudentId => $row) {
     $options['students'][$leadStudentId] = $entry;
 }
 
-// Two siblings picking the same slot would each look free on its own, so check
-// the picks against each other before checking them against the schedule.
-$seen = [];
-foreach ($picks as $pick) {
-    $start = (int)round(strtotime('1970-01-01 ' . $pick['start_time']) / 60);
-    $end = $start + (int)$pick['duration_minutes'];
-    $key = $pick['teacher_user_id'] . ':' . $pick['day_of_week'];
-    foreach ($seen[$key] ?? [] as [$otherStart, $otherEnd]) {
-        if ($start < $otherEnd && $otherStart < $end) {
-            $convertFail('Two of these students are booked into the same teacher at the same time.');
-        }
-    }
-    $seen[$key][] = [$start, $end];
-
-    $conflict = ScheduleConflicts::weeklySlotConflict(
-        (int)$pick['semester_id'],
-        (int)$pick['teacher_user_id'],
-        (int)$pick['day_of_week'],
-        (string)$pick['start_time'],
-        (int)$pick['duration_minutes']
-    );
-    if ($conflict !== null) {
-        $convertFail($conflict);
-    }
+// Two siblings picking the same slot would each look free on its own, so the
+// picks are checked against each other and then against the schedule
+// (LeadManagement::assertPlacementsFree).
+try {
+    LeadManagement::assertPlacementsFree($picks);
+} catch (\Throwable $e) {
+    $convertFail($e->getMessage());
 }
 
 try {

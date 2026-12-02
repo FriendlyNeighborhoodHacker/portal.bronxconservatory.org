@@ -7,54 +7,10 @@ require_admin();
 $msg = null;
 $err = null;
 
-// Settings definitions for the BCM Family Portal
-$SETTINGS_DEF = [
-  'site_title' => [
-    'label' => 'Site Title',
-    'hint'  => 'Shown in the header and page titles. Defaults to "BCM Family Portal" if empty.',
-    'type'  => 'text',
-  ],
-  'announcement' => [
-    'label' => 'Announcement',
-    'hint'  => 'Shown on the Home page when non-empty.',
-    'type'  => 'textarea',
-  ],
-  'timezone' => [
-    'label' => 'Time zone',
-    'hint'  => 'Times are displayed in this time zone.',
-    'type'  => 'timezone',
-  ],
-  'login_image_file_id' => [
-    'label' => 'Login Image',
-    'hint'  => 'Logo displayed on login, registration, and email-link pages. Recommended size: 200px wide.',
-    'type'  => 'file',
-  ],
-  'site_base_url' => [
-    'label' => 'Site URL',
-    'hint'  => 'Used for links in emails, e.g. https://portal.bronxconservatory.org',
-    'type'  => 'text',
-  ],
-  'contact_phone' => [
-    'label' => 'Contact Phone',
-    'hint'  => 'Shown in the footer of every page. Families should always see a way to reach a real person.',
-    'type'  => 'text',
-  ],
-  'registration_semester_id' => [
-    'label' => 'Registration open for',
-    'hint'  => 'The semester the public Register form signs families up for. "Registration closed" hides the form.',
-    'type'  => 'semester',
-  ],
-  'inquiry_semester_options' => [
-    'label' => 'Request Information: term choices',
-    'hint'  => 'One term per line. These are the Semester choices on the public Request Information form — free text, not semesters in the system.',
-    'type'  => 'lines',
-  ],
-  'inquiry_notification_email' => [
-    'label' => 'Request Information: notify',
-    'hint'  => 'Where staff notifications from the public Request Information form are sent. Leave empty to send none.',
-    'type'  => 'text',
-  ],
-];
+// The settings, their labels and their kinds live in Settings::ADMIN_SETTINGS,
+// so the page and anything else that saves them apply the same checks. The
+// page draws a 'url' or 'email' setting as the plain text box it always was.
+$SETTINGS_DEF = Settings::ADMIN_SETTINGS;
 
 // Handle save
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -63,6 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_once __DIR__ . '/../lib/Files.php';
     $currentUser = current_user();
     
+    $posted = [];
     foreach ($SETTINGS_DEF as $key => $meta) {
       $typ = $meta['type'] ?? 'text';
       
@@ -113,19 +70,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           // Keep current value
           Settings::set($key, $currentVal);
         }
-      } elseif ($typ === 'checkbox') {
-        Settings::set($key, !empty($_POST['s'][$key]) ? '1' : '0');
-      } elseif ($typ === 'lines') {
-        // Edited as one option per line, stored as a JSON array.
-        $lines = preg_split('/\R/', (string)($_POST['s'][$key] ?? '')) ?: [];
-        $lines = array_values(array_filter(array_map('trim', $lines), fn($l) => $l !== ''));
-        Settings::set($key, json_encode($lines));
       } else {
-        // Handle regular settings
-        $val = $_POST['s'][$key] ?? '';
-        Settings::set($key, $val);
+        // Everything that is not an upload is checked and saved together below.
+        $posted[$key] = (string)($_POST['s'][$key] ?? '');
       }
     }
+    Settings::updateFromAdmin(UserContext::getLoggedInUserContext(), $posted);
     $msg = 'Settings saved.';
   } catch (Throwable $e) {
     $err = 'Failed to save settings: ' . $e->getMessage();
@@ -144,6 +94,12 @@ foreach ($SETTINGS_DEF as $key => $_meta) {
     $default = '';
   }
   $val = Settings::get($key, $default);
+  // A save that was refused comes back with what was typed, not what is stored.
+  if ($err !== null && ($_meta['type'] ?? '') !== 'file' && isset($_POST['s'][$key]) && is_string($_POST['s'][$key])) {
+    $val = ($_meta['type'] ?? '') === 'lines'
+      ? (string)json_encode(array_values(array_filter(array_map('trim', preg_split('/\R/', $_POST['s'][$key]) ?: []), fn($l) => $l !== '')))
+      : $_POST['s'][$key];
+  }
   $current[$key] = $val;
 }
 

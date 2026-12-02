@@ -203,4 +203,88 @@ class ScheduleGridData {
         [$h, $m] = array_map('intval', explode(':', $startTime));
         return intdiv($h * 60 + $m, self::SLOT_MINUTES) * self::SLOT_MINUTES;
     }
+
+    /**
+     * Where a weekly lesson of $durationMinutes could go: for each (location,
+     * teacher, day) column of the semester's grid, the stretches of that
+     * day's opening hours in which the teacher has no standing reservation
+     * or hold block ANYWHERE (a teacher cannot be in two buildings), long
+     * enough to hold the lesson.
+     *
+     * $filters: teacher_user_id, location_id, day_of_week, instrument_id (the
+     * teacher teaches it), each optional.
+     *
+     * Rows: location_id, location_name, is_online, teacher_user_id,
+     * teacher_name, day_of_week, room, windows => [['from' => 'HH:MM', 'to'
+     * => 'HH:MM'], ...]. A lesson may start on any half hour from 'from' that
+     * still ends by 'to'. This is the standing weekly picture; a single week
+     * moved by hand can still clash, which booking the slot checks.
+     */
+    public static function openSlots(int $semesterId, int $durationMinutes, array $filters = []): array {
+        $grid = self::semesterWeeklyGrid($semesterId);
+        $busy = [];   // "teacherId:day" => [[startMinute, endMinute], ...]
+        foreach ($grid['occupants'] as $occupant) {
+            [$h, $m] = array_map('intval', explode(':', (string)$occupant['start_time']));
+            $busy[$occupant['teacher_user_id'] . ':' . $occupant['day_of_week']][] = [$h * 60 + $m, $h * 60 + $m + (int)$occupant['duration_minutes']];
+        }
+        $hours = [];  // "locationId:day" => [opens, closes]
+        foreach (SemesterManagement::locationWeekdays($semesterId) as $row) {
+            [$sh, $sm] = array_map('intval', explode(':', (string)$row['start_time']));
+            [$eh, $em] = array_map('intval', explode(':', (string)$row['end_time']));
+            $hours[$row['location_id'] . ':' . $row['day_of_week']] = [$sh * 60 + $sm, $eh * 60 + $em];
+        }
+        $teachesInstrument = null;
+        if (!empty($filters['instrument_id'])) {
+            $st = pdo()->prepare('SELECT teacher_user_id FROM teacher_instruments WHERE instrument_id = ?');
+            $st->execute([(int)$filters['instrument_id']]);
+            $teachesInstrument = array_flip(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)));
+        }
+        $rooms = SemesterManagement::locationTeacherRooms($semesterId);
+        $clock = fn(int $minutes): string => sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
+
+        $out = [];
+        foreach ($grid['bands'] as $band) {
+            $day = (int)$band['day'];
+            if (isset($filters['day_of_week']) && (int)$filters['day_of_week'] !== $day) {
+                continue;
+            }
+            foreach ($band['columns'] as $column) {
+                $locationId = (int)$column['location_id'];
+                $teacherId = (int)$column['teacher_user_id'];
+                if (!empty($column['is_extra'])
+                    || (!empty($filters['teacher_user_id']) && (int)$filters['teacher_user_id'] !== $teacherId)
+                    || (!empty($filters['location_id']) && (int)$filters['location_id'] !== $locationId)
+                    || ($teachesInstrument !== null && !isset($teachesInstrument[$teacherId]))) {
+                    continue;
+                }
+                // The location's own hours that day; else the day's drawn window.
+                [$opens, $closes] = $hours[$locationId . ':' . $day] ?? [$band['bounds'][0], $band['bounds'][1] + self::SLOT_MINUTES];
+                $taken = $busy[$teacherId . ':' . $day] ?? [];
+                usort($taken, fn(array $a, array $b): int => $a[0] <=> $b[0]);
+                $windows = [];
+                $cursor = (int)(ceil($opens / self::SLOT_MINUTES) * self::SLOT_MINUTES);
+                foreach (array_merge($taken, [[$closes, $closes]]) as [$from, $to]) {
+                    $gapEnd = min($from, $closes);
+                    if ($gapEnd - $cursor >= $durationMinutes) {
+                        $windows[] = ['from' => $clock($cursor), 'to' => $clock($gapEnd)];
+                    }
+                    // The next lesson starts on a half hour, after whatever is here ends.
+                    $cursor = max($cursor, (int)(ceil($to / self::SLOT_MINUTES) * self::SLOT_MINUTES));
+                }
+                if ($windows) {
+                    $out[] = [
+                        'location_id' => $locationId,
+                        'location_name' => (string)$column['location_name'],
+                        'is_online' => !empty($column['location_is_online']),
+                        'teacher_user_id' => $teacherId,
+                        'teacher_name' => trim($column['teacher_first_name'] . ' ' . $column['teacher_last_name']),
+                        'day_of_week' => $day,
+                        'room' => ($rooms[$locationId . ':' . $teacherId . ':' . $day] ?? '') ?: null,
+                        'windows' => $windows,
+                    ];
+                }
+            }
+        }
+        return $out;
+    }
 }

@@ -28,6 +28,9 @@ $mePhotoUrl = Files::profilePhotoUrl($me['photo_public_file_id'] ?? null, 80);
     <a class="button" href="/profile/edit.php">Edit Profile</a>
     <a class="button" href="/profile/edit_picture.php">Edit Picture</a>
     <a class="button" href="/profile/change_password.php">Change Password</a>
+    <?php if (!empty($me['is_admin'])): /* ApiTokens::mayHaveTokens: admins only, for now */ ?>
+      <a class="button" href="/profile/api_tokens.php">API Access</a>
+    <?php endif; ?>
   </div>
 </div>
 

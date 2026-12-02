@@ -173,7 +173,7 @@ class LeadManagement {
     public static function priceQuote(int $semesterId, array $students, bool $installmentPlan, bool $nonresident = false, bool $waiveRegistration = false): array {
         $semester = SemesterManagement::find($semesterId);
         if (!$semester) {
-            throw new InvalidArgumentException('Semester not found.');
+            throw new NotFoundException('Semester not found.');
         }
         $lines = [];
         $tuitionCents = 0;
@@ -546,7 +546,7 @@ class LeadManagement {
         self::assertAdmin($ctx);
         $lead = self::findLead($leadId);
         if (!$lead) {
-            throw new InvalidArgumentException('Lead not found.');
+            throw new NotFoundException('Lead not found.');
         }
         if ($newStatus !== null && $newStatus !== '' && !in_array($newStatus, self::STATUSES, true)) {
             throw new InvalidArgumentException('Unknown lead status: ' . $newStatus);
@@ -831,7 +831,7 @@ class LeadManagement {
     public static function updateInquiryDetails(?UserContext $ctx, int $leadId, array $details): void {
         $lead = self::findLead($leadId);
         if (!$lead) {
-            throw new InvalidArgumentException('Lead not found.');
+            throw new NotFoundException('Lead not found.');
         }
         $owned = array_values(array_intersect(
             (array)($details['owned_instruments'] ?? []),
@@ -932,7 +932,7 @@ class LeadManagement {
         self::assertAdmin($ctx);
         $lead = self::findLead($leadId);
         if (!$lead) {
-            throw new InvalidArgumentException('Lead not found.');
+            throw new NotFoundException('Lead not found.');
         }
         $leadStudents = self::studentsForLead($leadId);
         if (!$leadStudents) {
@@ -1159,7 +1159,7 @@ class LeadManagement {
 
     private static function assertAdmin(?UserContext $ctx): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
     }
 
@@ -1194,5 +1194,172 @@ class LeadManagement {
         } catch (\Throwable $e) {
             // Best-effort logging; never disrupt the main flow.
         }
+    }
+
+    // ── Checking and reviewing a conversion before it runs ────────────────
+
+    /**
+     * Are the slots picked for a conversion free? convertLead creates the
+     * parent and the students first and only then books slots, so a clash
+     * found there leaves half-made people behind; checking up front means a
+     * bad pick costs nothing.
+     *
+     * $picks: [['semester_id','teacher_user_id','location_id','day_of_week',
+     * 'start_time','duration_minutes'], ...]. Two siblings picking the same
+     * slot would each look free on its own, so the picks are checked against
+     * each other first, then against the schedule. Throws ConflictException.
+     */
+    public static function assertPlacementsFree(array $picks): void {
+        require_once __DIR__ . '/ScheduleConflicts.php';
+        $seen = [];
+        foreach ($picks as $pick) {
+            $start = (int)round(strtotime('1970-01-01 ' . $pick['start_time']) / 60);
+            $end = $start + (int)$pick['duration_minutes'];
+            $key = $pick['teacher_user_id'] . ':' . $pick['day_of_week'];
+            foreach ($seen[$key] ?? [] as [$otherStart, $otherEnd]) {
+                if ($start < $otherEnd && $otherStart < $end) {
+                    throw new ConflictException('Two of these students are booked into the same teacher at the same time.');
+                }
+            }
+            $seen[$key][] = [$start, $end];
+
+            $conflict = ScheduleConflicts::weeklySlotConflict(
+                (int)$pick['semester_id'], (int)$pick['teacher_user_id'], (int)$pick['day_of_week'],
+                (string)$pick['start_time'], (int)$pick['duration_minutes']
+            );
+            if ($conflict !== null) {
+                throw new ConflictException($conflict);
+            }
+        }
+    }
+
+    /** The slots a set of convertLead $options would book, in assertPlacementsFree's shape. */
+    public static function placementsInOptions(int $leadId, array $options): array {
+        $lead = self::findLead($leadId);
+        $leadSemesterId = $lead && !empty($lead['semester_id']) ? (int)$lead['semester_id'] : 0;
+        $lengths = [];
+        foreach (self::studentsForLead($leadId) as $leadStudent) {
+            $lengths[(int)$leadStudent['id']] = (int)($leadStudent['lesson_length_minutes'] ?? 0);
+        }
+        $picks = [];
+        foreach ((array)($options['students'] ?? []) as $leadStudentId => $entry) {
+            $reservation = $entry['reservation'] ?? null;
+            if (!$reservation || empty($reservation['teacher_user_id'])) {
+                continue;
+            }
+            $picks[(int)$leadStudentId] = [
+                'semester_id' => (int)($reservation['semester_id'] ?? $leadSemesterId),
+                'teacher_user_id' => (int)$reservation['teacher_user_id'],
+                'location_id' => (int)($reservation['location_id'] ?? 0),
+                'day_of_week' => (int)($reservation['day_of_week'] ?? -1),
+                'start_time' => (string)($reservation['start_time'] ?? ''),
+                'duration_minutes' => (int)($reservation['duration_minutes'] ?? 0) ?: ($lengths[(int)$leadStudentId] ?? 0) ?: 30,
+            ];
+        }
+        return $picks;
+    }
+
+    /**
+     * What converting this lead with these $options (convertLead's) would
+     * do, without doing it: whose account the parent becomes, which students
+     * are created, which slots are booked and in what state, and, for a lead
+     * that paid, the payment that moves onto the ledgers
+     * ('payment_cents') with an ESTIMATE of the charges each confirmed slot
+     * posts. The charges are estimated because the students do not exist
+     * yet; the payment is exact.
+     */
+    public static function conversionReview(int $leadId, array $options = []): array {
+        $lead = self::findLead($leadId);
+        if (!$lead) {
+            throw new NotFoundException('Lead not found.');
+        }
+        require_once __DIR__ . '/Billing.php';
+        require_once __DIR__ . '/ReservationManagement.php';
+        $existingParent = UserManagement::findByEmailAnyState((string)$lead['email']);
+        $paidCents = (int)$lead['amount_paid_cents'];
+        $picks = self::placementsInOptions($leadId, $options);
+        $clash = null;
+        try {
+            self::assertPlacementsFree($picks);
+        } catch (ConflictException $e) {
+            $clash = $e->getMessage();
+        }
+        // As Billing does: an address that is known and not in the Bronx is the
+        // non-resident rate; no address on file is the resident rate.
+        $city = trim((string)($lead['address_city'] ?? ''));
+        $zip = trim((string)($lead['address_zip'] ?? ''));
+        $nonresident = !empty($lead['nonresident_pricing'])
+            || (($city !== '' || $zip !== '') && !self::isBronxResident($city, $zip));
+        $students = [];
+        $estimatedCharges = 0;
+        foreach (self::studentsForLead($leadId) as $leadStudent) {
+            $leadStudentId = (int)$leadStudent['id'];
+            $row = [
+                'lead_student_id' => $leadStudentId,
+                'name' => trim($leadStudent['first_name'] . ' ' . $leadStudent['last_name']),
+                'already_converted_user_id' => !empty($leadStudent['converted_student_user_id']) ? (int)$leadStudent['converted_student_user_id'] : null,
+                'instrument_id' => (int)($options['students'][$leadStudentId]['instrument_id'] ?? 0)
+                    ?: self::defaultInstrumentIdForLeadStudent($leadStudent),
+                'reservation' => null,
+            ];
+            if (isset($picks[$leadStudentId])) {
+                $pick = $picks[$leadStudentId];
+                $row['reservation'] = $pick + ['status' => $paidCents > 0 ? 'confirmed' : 'pending_confirmation', 'estimated_charges' => []];
+                $semester = SemesterManagement::find($pick['semester_id']);
+                if ($paidCents > 0 && $semester) {
+                    $st = self::pdo()->prepare('SELECT is_online FROM locations WHERE id = ?');
+                    $st->execute([$pick['location_id']]);
+                    $online = (int)$st->fetchColumn() === 1;
+                    $rate = !SemesterManagement::hasNonresidentPricing($semester) ? 'resident' : ($online ? 'online' : ($nonresident ? 'nonresident' : 'resident'));
+                    $lines = Billing::confirmationChargesEstimate($semester, $pick['duration_minutes'], $rate);
+                    // One per family: the registration fee, and the installment
+                    // plan fee when the family chose the plan.
+                    if ($estimatedCharges > 0) {
+                        $lines = array_values(array_filter($lines, fn(array $line): bool => $line['entry_type'] !== 'registration'));
+                    } elseif (!empty($lead['installment_plan']) && SemesterManagement::installmentPlanFeeCents($semester) > 0) {
+                        $lines[] = ['entry_type' => 'installment_plan_fee', 'description' => 'Installment plan fee',
+                                    'amount_cents' => SemesterManagement::installmentPlanFeeCents($semester)];
+                    }
+                    $row['reservation']['estimated_charges'] = $lines;
+                    $estimatedCharges += array_sum(array_column($lines, 'amount_cents'));
+                }
+            }
+            $students[] = $row;
+        }
+        return [
+            'lead_id' => $leadId,
+            'status' => (string)$lead['status'],
+            'parent' => [
+                'name' => trim($lead['parent_first_name'] . ' ' . $lead['parent_last_name']),
+                'email' => (string)$lead['email'],
+                'adopts_existing_user_id' => $existingParent ? (int)$existingParent['id'] : null,
+            ],
+            'students' => $students,
+            'slot_conflict' => $clash,
+            'payment_cents' => $paidCents,
+            'payment_already_on_a_ledger' => $paidCents > 0 && Billing::stripeReferenceRecorded(self::paymentReference($lead)),
+            'installment_plan' => !empty($lead['installment_plan']),
+            'estimated_charges_cents' => $estimatedCharges,
+            'note' => $paidCents > 0
+                ? 'This family paid when registering: each slot booked here is CONFIRMED, its charges post (the registration fee and the installment fee once per family), and the payment is set against them; what is left over stays as the only child\'s credit or becomes the parent\'s credit.'
+                : 'Nothing was paid on this lead: slots are booked pending confirmation and nothing is charged.',
+        ];
+    }
+
+    /**
+     * convertLead for a caller that reviewed it first: the slots are checked
+     * before anyone is created, and $expectedPaymentCents must be the
+     * payment conversionReview() reported (0 for a lead that did not pay).
+     */
+    public static function convertLeadReviewed(UserContext $ctx, int $leadId, array $options, int $expectedPaymentCents): array {
+        self::assertAdmin($ctx);
+        $lead = self::findLead($leadId);
+        if (!$lead) {
+            throw new NotFoundException('Lead not found.');
+        }
+        require_once __DIR__ . '/Billing.php';
+        Billing::assertExpectedTotal($expectedPaymentCents, (int)$lead['amount_paid_cents'], 'Converting this lead');
+        self::assertPlacementsFree(self::placementsInOptions($leadId, $options));
+        return self::convertLead($ctx, $leadId, $options);
     }
 }

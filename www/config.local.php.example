@@ -130,11 +130,32 @@ define('MIGRATIONS_DIR', dirname(__DIR__) . '/db_migrations');
 // REMOVE THIS LINE AFTER LAUNCH — it is the only thing that enables the wipe.
 // define('REAL_DATA_DIR', '/home/bronxconservatory/deploy/portal.bronxconservatory.org.secrets/real_data');
 
+// ===== API and MCP (docs/api-spec.md) =====
+// The API (www/api/) and the MCP server (www/mcp/) need no configuration:
+// a person makes a token on My Profile > API Access and a program sends it
+// as "Authorization: Bearer <token>".
+//
+// MCP_ALLOW_URL_TOKEN true also accepts a token in the MCP address
+// (/mcp/index.php?token=...), for an AI app that can be given nothing but a
+// URL (a custom connector added in Claude's settings). Only a token made as
+// a "connector token" is accepted that way, and those always expire. It is
+// weaker than a header: the web server writes the whole address, token
+// included, to its access log. Leave it undefined (off) unless it is needed,
+// and turn it off again when it is not. The API itself never takes a token
+// in a URL.
+// define('MCP_ALLOW_URL_TOKEN', true);
+//
+// Where the API's request log goes (one JSON line per call; no tokens, no
+// request bodies). Defaults to logs/api.log beside the other application
+// logs, which the web server never serves. Shown under Server Logs.
+// define('API_LOG_FILE', '/home/bronxconservatory/logs/portal.bronxconservatory.org/api.log');
+
 // ===== Server logs (Admin > Maintenance > Server Logs) =====
 // Per-machine overrides for the server log files developers can tail in the
 // browser (slug => absolute path). Only listed slugs are overridden; the rest
 // keep the defaults built into www/lib/LogViewer.php (under /home/lillydebate).
 // Known slugs: deploy-webhook, apache-access, apache-error, php-error.
+// (The API request log is listed too, at API_LOG_FILE above.)
 // Example:
 // define('ADMIN_LOG_FILES', [
 //     'deploy-webhook' => '/home/lillydebate/deploy_scripts/logs/portal.bronxconservatory.org.webhook.log',

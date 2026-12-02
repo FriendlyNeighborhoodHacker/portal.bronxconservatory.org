@@ -30,17 +30,17 @@ class NotesManagement {
      */
     public static function addLessonNote(?UserContext $ctx, int $lessonId, string $body): array {
         if (!$ctx) {
-            throw new RuntimeException('Login required');
+            throw new ForbiddenException('Login required');
         }
         $body = trim($body);
         if ($body === '') {
             throw new InvalidArgumentException('Write something before saving the note.');
         }
         if (!LessonManagement::getLesson($lessonId)) {
-            throw new InvalidArgumentException('Lesson not found.');
+            throw new NotFoundException('Lesson not found.');
         }
         if (!LessonManagement::canUserViewLesson($ctx->id, $lessonId)) {
-            throw new RuntimeException('This lesson is not yours to write on.');
+            throw new ForbiddenException('This lesson is not yours to write on.');
         }
 
         self::pdo()->prepare('INSERT INTO lesson_notes (lesson_id, created_by_user_id, body) VALUES (?,?,?)')

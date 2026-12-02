@@ -242,7 +242,7 @@ class EmailTemplateManagement {
 
     private static function assertAdmin(?UserContext $ctx): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
     }
 
@@ -252,5 +252,32 @@ class EmailTemplateManagement {
         } catch (\Throwable $e) {
             // Best-effort logging; never disrupt the main flow.
         }
+    }
+
+    /**
+     * Send the admin a test of this template, filled with sample values, to
+     * their own address. Returns the address. Throws when it could not be
+     * sent (the Email Log has the reason).
+     */
+    public static function sendTest(?UserContext $ctx, string $templateKey): string {
+        self::assertAdmin($ctx);
+        require_once __DIR__ . '/UserManagement.php';
+        require_once __DIR__ . '/../mailer.php';
+        $user = UserManagement::findById($ctx->id);
+        $to = trim((string)($user['email'] ?? ''));
+        if ($to === '') {
+            throw new RuntimeException('Your account has no email address to send a test to.');
+        }
+        $rendered = self::render($templateKey, self::sampleVariables($templateKey));
+        if ($rendered === null) {
+            throw new NotFoundException('Unknown email template: ' . $templateKey);
+        }
+        $sent = send_email($to, '[Test] ' . $rendered['subject'], $rendered['body_html'],
+            trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')));
+        if (!$sent) {
+            throw new RuntimeException('The test could not be sent. See Admin > Maintenance > Email Log for the reason.');
+        }
+        self::log($ctx, 'email_template.test_sent', ['template_key' => $templateKey]);
+        return $to;
     }
 }

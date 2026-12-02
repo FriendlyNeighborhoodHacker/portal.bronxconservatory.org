@@ -358,7 +358,7 @@ class LessonManagement {
         // The teacher has to actually be free — a one-off is a real commitment.
         $conflict = ScheduleConflicts::occurrenceConflict($teacherUserId, $startDatetime, $duration);
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict);
+            throw new ConflictException($conflict);
         }
 
         // lesson_number 0: this is not the Nth of anything.
@@ -459,7 +459,7 @@ class LessonManagement {
             $newTeacherId, $newStart, (int)$lesson['duration_minutes'], ['lesson_id' => $lessonId]
         );
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict);
+            throw new ConflictException($conflict);
         }
 
         $newLocationId = $locationId ?? (int)$lesson['effective_location_id'];
@@ -512,7 +512,7 @@ class LessonManagement {
             ['lesson_id' => $lessonId]
         );
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict);
+            throw new ConflictException($conflict);
         }
 
         self::pdo()->prepare('UPDATE lessons SET duration_minutes=? WHERE id=?')
@@ -723,7 +723,7 @@ class LessonManagement {
                 ['lesson_id' => $lessonId]
             );
             if ($conflict !== null) {
-                throw new InvalidArgumentException($conflict);
+                throw new ConflictException($conflict);
             }
         }
         self::pdo()->prepare('UPDATE lessons SET substitute_teacher_user_id=? WHERE id=?')
@@ -825,24 +825,24 @@ class LessonManagement {
     private static function requireLesson(int $lessonId): array {
         $lesson = self::getLesson($lessonId);
         if (!$lesson) {
-            throw new InvalidArgumentException('Lesson not found.');
+            throw new NotFoundException('Lesson not found.');
         }
         return $lesson;
     }
 
     private static function assertAdminOrEffectiveTeacher(?UserContext $ctx, array $lesson): void {
         if (!$ctx) {
-            throw new RuntimeException('Login required');
+            throw new ForbiddenException('Login required');
         }
         if ($ctx->admin || self::isEffectiveTeacher($ctx->id, $lesson)) {
             return;
         }
-        throw new RuntimeException("Only the lesson's teacher or an admin may do that.");
+        throw new ForbiddenException("Only the lesson's teacher or an admin may do that.");
     }
 
     private static function assertAdmin(?UserContext $ctx): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
     }
 
@@ -851,6 +851,19 @@ class LessonManagement {
             ActivityLog::log($ctx, $action, $meta);
         } catch (\Throwable $e) {
             // Best-effort logging; never disrupt the main flow.
+        }
+    }
+
+    /** canUserViewLesson as a refusal: NotFound for no such lesson, Forbidden otherwise. */
+    public static function assertCanViewLesson(?UserContext $ctx, int $lessonId): void {
+        if (!$ctx) {
+            throw new ForbiddenException('Login required');
+        }
+        if (!self::getLesson($lessonId)) {
+            throw new NotFoundException('Lesson not found.');
+        }
+        if (!self::canUserViewLesson($ctx->id, $lessonId)) {
+            throw new ForbiddenException('That lesson is not yours to see.');
         }
     }
 }

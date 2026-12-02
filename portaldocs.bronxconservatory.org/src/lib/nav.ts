@@ -57,6 +57,7 @@ export const navItems: NavItem[] = [
       { title: "Change a Lesson's Duration", slug: 'admin-experience/change-lesson-duration' },
       { title: 'Assign a Substitute Teacher', slug: 'admin-experience/assign-a-substitute' },
       { title: 'Cancellations & One-Off Changes', slug: 'admin-experience/cancellations-and-one-offs' },
+      { title: 'Connect an AI Agent', slug: 'admin-experience/connect-an-ai-agent' },
     ],
   },
   { title: 'Sample Data', slug: 'sample-data' },

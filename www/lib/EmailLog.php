@@ -189,4 +189,11 @@ final class EmailLog {
     $row = $st->fetch();
     return (int)($row['c'] ?? 0);
   }
+
+  /** One logged email with its body, or null. */
+  public static function find(int $id): ?array {
+    $st = self::pdo()->prepare('SELECT * FROM emails_sent WHERE id = ? LIMIT 1');
+    $st->execute([$id]);
+    return $st->fetch() ?: null;
+  }
 }

@@ -41,7 +41,7 @@ class Billing {
         self::assertAdmin($ctx);
         $semester = SemesterManagement::find($semesterId);
         if (!$semester) {
-            throw new InvalidArgumentException('Semester not found.');
+            throw new NotFoundException('Semester not found.');
         }
         $rate = self::lessonRateFor($semester, $studentUserId, $locationId);
         $charges = self::confirmationChargeAmounts($semester, $durationMinutes, $lessonCount, $rate);
@@ -129,7 +129,7 @@ class Billing {
     public static function confirmationChargesPreview(int $studentUserId, int $semesterId, int $durationMinutes, ?int $lessonCount = null, ?int $locationId = null): array {
         $semester = SemesterManagement::find($semesterId);
         if (!$semester) {
-            throw new InvalidArgumentException('Semester not found.');
+            throw new NotFoundException('Semester not found.');
         }
         $lines = [];
         $total = 0;
@@ -401,7 +401,7 @@ class Billing {
     ): array {
         $semester = SemesterManagement::find($semesterId);
         if (!$semester) {
-            throw new InvalidArgumentException('Semester not found.');
+            throw new NotFoundException('Semester not found.');
         }
 
         $lessons = self::lessonsUsedAndRemaining($reservationId, $semesterId);
@@ -615,7 +615,7 @@ class Billing {
      */
     public static function applyParentCreditByChoice(?UserContext $ctx, int $parentUserId, int $studentUserId): int {
         if (!$ctx || (!$ctx->admin && $ctx->id !== $parentUserId)) {
-            throw new RuntimeException('Not allowed');
+            throw new ForbiddenException('Not allowed');
         }
         if (!in_array($parentUserId, self::parentIdsOfStudent($studentUserId), true)) {
             throw new InvalidArgumentException('That student is not on your account.');
@@ -1663,7 +1663,7 @@ class Billing {
 
     private static function assertAdmin(?UserContext $ctx): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
     }
 
@@ -1673,5 +1673,170 @@ class Billing {
         } catch (\Throwable $e) {
             // Best-effort logging; never disrupt the main flow.
         }
+    }
+
+    // ── Who may see a ledger (the API's read rule; pages may adopt it) ────
+
+    /** Admins, the student themselves, and their parents. Not their teachers. */
+    public static function canViewStudentLedger(?UserContext $ctx, int $studentUserId): bool {
+        if (!$ctx) {
+            return false;
+        }
+        if ($ctx->admin || $ctx->id === $studentUserId) {
+            return true;
+        }
+        return in_array($ctx->id, self::parentIdsOfStudent($studentUserId), true);
+    }
+
+    public static function assertCanViewStudentLedger(?UserContext $ctx, int $studentUserId): void {
+        if (!self::canViewStudentLedger($ctx, $studentUserId)) {
+            throw new ForbiddenException('That account is not yours to see.');
+        }
+    }
+
+    // ── Review before posting ─────────────────────────────────────────────
+    //
+    // The site shows the line items before any admin action posts charges.
+    // A program cannot be shown a dialog, so it is asked for proof that it
+    // read one: it fetches the preview, and sends the preview's total back
+    // with the write. These compare the two.
+
+    /**
+     * Refuse a write whose previewed total is not what would post now.
+     * $what names the action in the message ("Confirming this reservation").
+     */
+    public static function assertExpectedTotal(int $expectedTotalCents, int $actualTotalCents, string $what): void {
+        if ($expectedTotalCents !== $actualTotalCents) {
+            throw new ConflictException(
+                $what . ' would now post ' . self::formatCents($actualTotalCents) . ', not the '
+                . self::formatCents($expectedTotalCents) . ' that was reviewed. Preview it again and send the new total.'
+            );
+        }
+    }
+
+    /**
+     * What confirming a slot WOULD post, as line items and one total —
+     * confirmationChargesPreview() with the installment fee decided.
+     * 'total_cents' is exactly what postSemesterConfirmationCharges would add
+     * to the student's ledger.
+     */
+    public static function confirmationChargesReview(int $studentUserId, int $semesterId, int $durationMinutes, ?int $lessonCount, ?int $locationId, bool $includeInstallmentFee): array {
+        $preview = self::confirmationChargesPreview($studentUserId, $semesterId, $durationMinutes, $lessonCount, $locationId);
+        $lines = $preview['lines'];
+        $total = (int)$preview['total_cents'];
+        $feeWillPost = $includeInstallmentFee && $preview['installment_available'];
+        if ($includeInstallmentFee) {
+            $lines[] = [
+                'entry_type' => 'installment_plan_fee',
+                'description' => 'Installment plan fee',
+                'amount_cents' => (int)$preview['installment_fee_cents'],
+                'will_post' => $feeWillPost,
+                'skip_reason' => $feeWillPost ? null
+                    : ((int)$preview['installment_fee_cents'] > 0 ? 'one per family — already charged this semester' : 'this semester has no installment plan fee'),
+            ];
+            if ($feeWillPost) {
+                $total += (int)$preview['installment_fee_cents'];
+            }
+        }
+        $balance = self::balanceForStudentCents($studentUserId);
+        return [
+            'kind' => 'charges',
+            'lines' => $lines,
+            'total_cents' => $total,
+            'installment_fee_cents' => (int)$preview['installment_fee_cents'],
+            'installment_fee_available' => (bool)$preview['installment_available'],
+            'family_chose_installment_plan' => (bool)$preview['installment_default'],
+            'installment_note' => $preview['installment_note'],
+            'student_balance_before_cents' => $balance,
+            'student_balance_after_cents' => $balance + $total,
+            'parent_credit_available_cents' => self::parentCreditAvailableForStudent($studentUserId),
+        ];
+    }
+
+    /**
+     * What un-confirming or deleting a confirmed slot WOULD credit back.
+     * 'total_cents' is what reverseSemesterConfirmationCharges would post:
+     * zero when the reversal is blocked (the reason says why), and the lines
+     * then show what stays on the ledger for an admin to adjust by hand.
+     */
+    public static function reversalReview(int $studentUserId, int $semesterId, ?int $excludingReservationId = null): array {
+        $preview = self::reversalPreview($studentUserId, $semesterId, $excludingReservationId);
+        $lines = [];
+        foreach ($preview['lines'] as $line) {
+            $lines[] = [
+                'entry_type' => (string)$line['entry_type'],
+                'description' => 'Reversal: ' . str_replace('_', ' ', (string)$line['entry_type']),
+                'amount_cents' => (int)$line['amount_cents'],
+                'will_post' => (bool)$preview['will_reverse'],
+                'skip_reason' => $preview['will_reverse'] ? null : $preview['blocked_reason'],
+            ];
+        }
+        $balance = self::balanceForStudentCents($studentUserId);
+        $total = $preview['will_reverse'] ? (int)$preview['total_cents'] : 0;
+        return [
+            'kind' => 'reversal',
+            'lines' => $lines,
+            'total_cents' => $total,
+            'will_reverse' => (bool)$preview['will_reverse'],
+            'blocked_reason' => $preview['blocked_reason'],
+            'student_balance_before_cents' => $balance,
+            'student_balance_after_cents' => $balance - $total,
+        ];
+    }
+
+    /** Line items for a slot nobody holds yet, at a named rate — an estimate for a lead not converted yet. */
+    public static function confirmationChargesEstimate(array $semester, int $durationMinutes, string $rate = 'resident', ?int $lessonCount = null): array {
+        $lines = [];
+        foreach (self::confirmationChargeAmounts($semester, $durationMinutes, $lessonCount, isset(self::RATE_LABELS[$rate]) ? $rate : 'resident') as $entryType => [$amountCents, $description]) {
+            if ($amountCents > 0) {
+                $lines[] = ['entry_type' => $entryType, 'description' => $description, 'amount_cents' => $amountCents];
+            }
+        }
+        return $lines;
+    }
+
+    /**
+     * Run the installment-fee sweep now, having reviewed what it would do:
+     * $expectedTotalCents is the sum of the fees the dry run listed.
+     */
+    public static function applyInstallmentFeesReviewed(UserContext $ctx, int $expectedTotalCents, ?string $today = null): array {
+        self::assertAdmin($ctx);
+        $preview = self::applyAutomaticInstallmentFees($ctx, $today, true);
+        self::assertExpectedTotal($expectedTotalCents, array_sum(array_column($preview['applied'], 'amount_cents')), 'Running the installment fee sweep');
+        return self::applyAutomaticInstallmentFees($ctx, $today, false);
+    }
+
+    /**
+     * Where every student of a semester stands for that term: one row per
+     * student who has a live reservation in it or a ledger line tagged with
+     * it, by name. Each row is that term's line from
+     * semesterBalancesForStudent (charged, paid, balance, behind, next_due)
+     * plus the student's all-time balance.
+     */
+    public static function balancesForSemester(int $semesterId, ?string $today = null): array {
+        $st = self::pdo()->prepare(
+            "SELECT u.id, u.first_name, u.last_name, u.preferred_name
+             FROM users u
+             WHERE u.is_deleted = 0 AND (
+                 EXISTS (SELECT 1 FROM semester_lesson_reservations r
+                         WHERE r.student_user_id = u.id AND r.semester_id = ? AND r.status <> 'deleted')
+              OR EXISTS (SELECT 1 FROM ledger_entries le WHERE le.for_student_user_id = u.id AND le.semester_id = ?))
+             ORDER BY u.last_name, u.first_name, u.id"
+        );
+        $st->execute([$semesterId, $semesterId]);
+        $rows = [];
+        foreach ($st->fetchAll() as $student) {
+            $term = ['charged_cents' => 0, 'paid_cents' => 0, 'balance_cents' => 0, 'behind' => false,
+                     'behind_reason' => null, 'next_due' => null, 'on_installment_plan' => false];
+            foreach (self::semesterBalancesForStudent((int)$student['id'], $today) as $row) {
+                if ($row['semester_id'] === $semesterId) {
+                    $term = array_intersect_key($row, $term);
+                }
+            }
+            $rows[] = ['student_user_id' => (int)$student['id'], 'first_name' => (string)$student['first_name'],
+                       'last_name' => (string)$student['last_name'], 'preferred_name' => $student['preferred_name'],
+                       'total_balance_cents' => self::balanceForStudentCents((int)$student['id'])] + $term;
+        }
+        return $rows;
     }
 }

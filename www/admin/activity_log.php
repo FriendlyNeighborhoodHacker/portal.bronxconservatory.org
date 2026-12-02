@@ -33,6 +33,10 @@ $qPage = max(1, int_param('page', 1));
 $filters = [];
 if ($qUserId > 0) $filters['user_id'] = $qUserId;
 if ($qActionType !== '') $filters['action_type'] = $qActionType;
+// How the action arrived: a page, the API, an AI agent (MCP), a scheduled job.
+$qVia = str_param('via', '');
+if (!isset(ActivityLog::VIA_LABELS[$qVia])) { $qVia = ''; }
+if ($qVia !== '') $filters['via'] = $qVia;
 
 // Count + paging
 $total = ActivityLog::count($filters);
@@ -75,6 +79,7 @@ function build_url(array $overrides): string {
   $base = [
     'user_id' => isset($_GET['user_id']) ? $_GET['user_id'] : '',
     'action_type' => isset($_GET['action_type']) ? $_GET['action_type'] : '',
+    'via' => isset($_GET['via']) ? $_GET['via'] : '',
     'limit' => isset($_GET['limit']) ? $_GET['limit'] : '',
     'page' => isset($_GET['page']) ? $_GET['page'] : '',
   ];
@@ -88,6 +93,7 @@ function build_url(array $overrides): string {
   // Normalize empties
   if (empty($base['user_id'])) unset($base['user_id']);
   if (empty($base['action_type'])) unset($base['action_type']);
+  if (empty($base['via'])) unset($base['via']);
   if (empty($base['limit'])) unset($base['limit']);
   if (empty($base['page'])) unset($base['page']);
   $qs = http_build_query($base);
@@ -117,6 +123,14 @@ header_html('Activity Log');
         <option value="">Any Type</option>
         <?php foreach ($actionTypes as $t): $sel = ($qActionType === $t) ? ' selected' : ''; ?>
           <option value="<?= h($t) ?>"<?= $sel ?>><?= h($t) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </label>
+    <label>Done through
+      <select name="via" style="width: auto;">
+        <option value="">Anything</option>
+        <?php foreach (ActivityLog::VIA_LABELS as $viaKey => $viaLabel): ?>
+          <option value="<?= h($viaKey) ?>"<?= $qVia === $viaKey ? ' selected' : '' ?>><?= h($viaLabel) ?></option>
         <?php endforeach; ?>
       </select>
     </label>
@@ -169,6 +183,17 @@ header_html('Activity Log');
                 if ($impId > 0 && $impId !== $uid) {
                   $impLabel = $userMap[$impId] ?? ('User #'.$impId);
                   echo ' <span class="muted small">(via login-as by ' . h($impLabel) . ')</span>';
+                }
+                // Done by a program or an AI agent acting as this person, not by them at a page.
+                $via = (string)($r['via'] ?? 'web');
+                if ($via !== 'web') {
+                  $viaText = ActivityLog::VIA_LABELS[$via] ?? $via;
+                  if (!empty($r['api_token_name'])) {
+                    $viaText .= ' · ' . (string)$r['api_token_name'];
+                  } elseif (!empty($r['api_token_id'])) {
+                    $viaText .= ' · token #' . (int)$r['api_token_id'];
+                  }
+                  echo ' <span class="badge" title="How this action arrived">' . h($viaText) . '</span>';
                 }
               ?>
             </td>

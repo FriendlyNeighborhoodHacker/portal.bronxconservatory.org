@@ -3,9 +3,12 @@
 require_once __DIR__ . '/config.local.php';
 require_once __DIR__ . '/lib/session_path.php';
 require_once __DIR__ . '/lib/UserContext.php';
+require_once __DIR__ . '/lib/Exceptions.php';
 
-// Start session if not already started
-if (session_status() === PHP_SESSION_NONE) {
+// Start session if not already started. API requests (www/api/, www/mcp/)
+// authenticate with a token, not a cookie, and must not create a session per
+// call; they define BCM_API_REQUEST before loading this file.
+if (!defined('BCM_API_REQUEST') && session_status() === PHP_SESSION_NONE) {
     app_prepare_session_save_path();
     session_start();
 }

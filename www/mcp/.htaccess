@@ -1,0 +1,23 @@
+# Forward the HTTP Authorization header to PHP for the MCP server (www/mcp/index.php).
+#
+# Apache commonly strips the "Authorization" header before it reaches PHP
+# (php-fpm / CGI / FastCGI), which makes every /mcp/ request look
+# unauthenticated. The directives below make the header visible to PHP as
+# $_SERVER['HTTP_AUTHORIZATION'] / $_SERVER['REDIRECT_HTTP_AUTHORIZATION'],
+# which www/api/_lib/api.php reads (the MCP server uses the same code). They only act when an Authorization header
+# is present, so normal requests are unaffected.
+
+# Apache 2.4.13+: ask the server to pass Authorization straight through to PHP.
+<IfModule mod_setenvif.c>
+  SetEnvIfNoCase ^Authorization$ "(.+)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+# Fallback for other setups: copy the header into an env var via mod_rewrite.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Authorization} ^(.+)$
+  RewriteRule ^ - [E=HTTP_AUTHORIZATION:%1]
+</IfModule>
+
+# Apache 2.4.13+ (mod_php or as a directory override): pass auth to CGI/FPM.
+CGIPassAuth On

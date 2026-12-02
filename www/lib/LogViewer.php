@@ -45,6 +45,10 @@ final class LogViewer
     public static function logs(): array
     {
         $logs = self::DEFAULT_LOGS;
+        // The API's request log (one JSON line per call) is this app's own
+        // file; it is wherever ApiLog writes it.
+        require_once __DIR__ . '/ApiLog.php';
+        $logs['api-requests'] = ['label' => 'API Requests', 'path' => ApiLog::logFile()];
         $overrides = defined('ADMIN_LOG_FILES') ? ADMIN_LOG_FILES : [];
         if (is_array($overrides)) {
             foreach ($overrides as $slug => $path) {

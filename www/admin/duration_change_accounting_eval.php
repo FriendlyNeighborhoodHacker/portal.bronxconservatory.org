@@ -30,37 +30,9 @@ try {
     if ($refundCents === null || $refundCents < 0 || $newChargeCents === null || $newChargeCents < 0) {
         throw new InvalidArgumentException('Refund and new charge must be non-negative dollar amounts.');
     }
-    $reservation = ReservationManagement::findReservation($reservationId);
-    if (!$reservation) {
-        throw new InvalidArgumentException('That reservation is no longer here.');
-    }
-    if ($reservation['status'] !== 'confirmed') {
-        throw new InvalidArgumentException('Only confirmed reservations can have duration-change accounting applied.');
-    }
-
-    $originalDuration = (int)$reservation['duration_minutes'];
-    if ($newDurationMinutes === $originalDuration) {
-        throw new InvalidArgumentException('Duration has not changed.');
-    }
-
-    // Update the duration first — it can be refused for a slot conflict, and
-    // money must not have moved for a change that did not happen.
-    ReservationManagement::updateReservation(
-        $ctx,
-        $reservationId,
-        ['duration_minutes' => $newDurationMinutes]
-    );
-
-    Billing::postDurationChangeEntries(
-        $ctx,
-        (int)$reservation['student_user_id'],
-        (int)$reservation['semester_id'],
-        $refundCents,
-        $newChargeCents,
-        $originalDuration,
-        $newDurationMinutes
-    );
-
+    // The whole rule (confirmed only, the length really changes, the length
+    // before the money) lives in ReservationManagement.
+    ReservationManagement::changeConfirmedDuration($ctx, $reservationId, $newDurationMinutes, $refundCents, $newChargeCents);
     echo json_encode(['ok' => true]);
 } catch (\Throwable $e) {
     echo json_encode(['ok' => false, 'error' => $e->getMessage()]);

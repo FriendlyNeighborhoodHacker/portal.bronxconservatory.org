@@ -387,7 +387,7 @@ class HoldBlockManagement {
 
         $conflict = ScheduleConflicts::occurrenceConflict($teacherUserId, $startDatetime, $duration);
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict);
+            throw new ConflictException($conflict);
         }
 
         // The title lives in title_override, which is where a block's own
@@ -434,7 +434,7 @@ class HoldBlockManagement {
             ['hold_block_id' => $blockId]
         );
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict);
+            throw new ConflictException($conflict);
         }
 
         self::pdo()->prepare('UPDATE semester_hold_blocks SET start_datetime=? WHERE id=?')
@@ -467,7 +467,7 @@ class HoldBlockManagement {
             ['hold_block_id' => $blockId]
         );
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict);
+            throw new ConflictException($conflict);
         }
 
         self::pdo()->prepare('UPDATE semester_hold_blocks SET duration_minutes=? WHERE id=?')
@@ -511,7 +511,7 @@ class HoldBlockManagement {
     private static function requireBlock(int $blockId): array {
         $block = self::getBlock($blockId);
         if (!$block) {
-            throw new InvalidArgumentException('Hold block not found.');
+            throw new NotFoundException('Hold block not found.');
         }
         return $block;
     }
@@ -521,7 +521,7 @@ class HoldBlockManagement {
         $st->execute([$reservationId]);
         $row = $st->fetch();
         if (!$row) {
-            throw new InvalidArgumentException('Hold block not found.');
+            throw new NotFoundException('Hold block not found.');
         }
         return $row;
     }
@@ -566,7 +566,7 @@ class HoldBlockManagement {
             $semesterId, $teacherUserId, $dayOfWeek, $startTime, $durationMinutes, $exclude
         );
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict);
+            throw new ConflictException($conflict);
         }
 
         $dates = $onlyDates ?? array_column(
@@ -577,7 +577,7 @@ class HoldBlockManagement {
             $teacherUserId, $dates, $startTime, $durationMinutes, $exclude
         );
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict);
+            throw new ConflictException($conflict);
         }
     }
 
@@ -716,7 +716,7 @@ class HoldBlockManagement {
 
     private static function assertAdmin(?UserContext $ctx): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
     }
 

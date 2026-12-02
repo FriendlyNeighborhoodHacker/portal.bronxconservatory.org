@@ -19,8 +19,9 @@ class Application {
             return;
         }
         
-        // Start session if not already started
-        if (session_status() === PHP_SESSION_NONE) {
+        // Start session if not already started (never for an API request,
+        // which carries a token instead of a cookie — see config.php).
+        if (!defined('BCM_API_REQUEST') && session_status() === PHP_SESSION_NONE) {
             require_once __DIR__ . '/session_path.php';
             app_prepare_session_save_path();
             session_start();

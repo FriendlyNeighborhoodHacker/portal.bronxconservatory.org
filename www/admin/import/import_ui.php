@@ -24,64 +24,11 @@ require_once __DIR__ . '/../../lib/HoldBlocksCsvImport.php';
 require_once __DIR__ . '/../../lib/SemesterReservationsCsvImport.php';
 require_once __DIR__ . '/../../lib/LedgerEntriesCsvImport.php';
 require_once __DIR__ . '/../../lib/SemesterManagement.php';
+require_once __DIR__ . '/../../lib/ImportFlows.php';
 
+/** The imports, from ImportFlows (which the API reads too). */
 function import_flows(): array {
-    return [
-        'locations' => [
-            'title' => 'Import Locations',
-            'class' => 'LocationCsvImport',
-            'needs_semester' => false,
-            'default_next' => '/admin/locations.php',
-        ],
-        'teachers' => [
-            'title' => 'Import Teachers',
-            'class' => 'TeacherCsvImport',
-            'needs_semester' => false,
-            'default_next' => '/admin/teachers.php',
-        ],
-        'people' => [
-            'title' => 'Import Students & Parents',
-            'class' => 'PeopleCsvImport',
-            'needs_semester' => false,
-            'default_next' => '/admin/students.php',
-        ],
-        'location_weekdays' => [
-            'title' => 'Import Class Days',
-            'class' => 'LocationWeekdaysCsvImport',
-            'needs_semester' => true,
-            'default_next' => '/admin/semesters.php',
-        ],
-        'location_dates' => [
-            'title' => 'Import Location Dates',
-            'class' => 'LocationDatesCsvImport',
-            'needs_semester' => true,
-            'default_next' => '/admin/semesters.php',
-        ],
-        'location_teachers' => [
-            'title' => 'Import Location Teachers',
-            'class' => 'LocationTeachersCsvImport',
-            'needs_semester' => true,
-            'default_next' => '/admin/semesters.php',
-        ],
-        'hold_blocks' => [
-            'title' => 'Import Hold Blocks',
-            'class' => 'HoldBlocksCsvImport',
-            'needs_semester' => true,
-            'default_next' => '/admin/semesters.php',
-        ],
-        'reservations' => [
-            'title' => 'Import Schedule',
-            'class' => 'SemesterReservationsCsvImport',
-            'needs_semester' => true,
-            'default_next' => '/admin/semesters.php',
-        ],
-        'ledger_entries' => [
-            'title' => 'Import Charges & Payments',
-            'class' => 'LedgerEntriesCsvImport',
-            'needs_semester' => true,
-            'default_next' => '/admin/semesters.php',
-        ],
-    ];
+    return ImportFlows::all();
 }
 
 /** Resolve ?flow= (or POSTed flow) or die with a 404. */

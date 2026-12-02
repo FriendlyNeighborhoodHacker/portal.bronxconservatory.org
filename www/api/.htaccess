@@ -1,0 +1,25 @@
+# Forward the HTTP Authorization header to PHP for the Bearer-token API.
+#
+# Apache commonly strips the "Authorization" header before it reaches PHP
+# (php-fpm / CGI / FastCGI), which makes every /api/* request look
+# unauthenticated. The directives below make the header visible to PHP as
+# $_SERVER['HTTP_AUTHORIZATION'] / $_SERVER['REDIRECT_HTTP_AUTHORIZATION'],
+# which www/api/_lib/api.php reads. They only act when an Authorization header
+# is present, so normal requests are unaffected.
+
+# Apache 2.4.13+: ask the server to pass Authorization straight through to PHP.
+<IfModule mod_setenvif.c>
+  SetEnvIfNoCase ^Authorization$ "(.+)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+# Fallback for other setups: copy the header into an env var via mod_rewrite.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Authorization} ^(.+)$
+  RewriteRule ^ - [E=HTTP_AUTHORIZATION:%1]
+  # The shared code is included by the endpoints, never requested.
+  RewriteRule ^_lib(/|$) - [F,L]
+</IfModule>
+
+# Apache 2.4.13+ (mod_php or as a directory override): pass auth to CGI/FPM.
+CGIPassAuth On

@@ -76,7 +76,7 @@ function test_reset_all(): void {
     $pdo = pdo();
     $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
     foreach ([
-        'activity_log', 'emails_sent', 'stripe_webhook_events',
+        'activity_log', 'emails_sent', 'stripe_webhook_events', 'api_requests', 'api_tokens',
         'lead_notes', 'lead_students', 'leads',
         'incomplete_inquiry_notes', 'incomplete_inquiries',
         'parent_credit_entries', 'ledger_entries', 'lesson_notes', 'lesson_resources', 'lessons',

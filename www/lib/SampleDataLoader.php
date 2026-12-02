@@ -87,7 +87,7 @@ class SampleDataLoader {
      */
     public static function load(?UserContext $ctx): array {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         $root = self::sampleDataDir();
         if ($root === '') {
@@ -167,7 +167,7 @@ class SampleDataLoader {
      */
     public static function reset(?UserContext $ctx, array $keepEmails = []): array {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         $pdo = pdo();
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');

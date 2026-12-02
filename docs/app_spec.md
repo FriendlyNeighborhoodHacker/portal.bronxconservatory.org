@@ -18,6 +18,7 @@ grepped for a specific answer.
 | What the app does and why | **this file** |
 | PHP style, page/eval conventions | `docs/php-guidelines.md` |
 | Human-facing documentation site | `portaldocs.bronxconservatory.org/` (Astro/Deno; published at bcmdocs.lillyrosenthal.org) |
+| The JSON API and the MCP server for AI agents | `docs/api-spec.md`; every endpoint is listed in `www/api/_lib/registry.php` |
 
 This file deliberately contains **no schema detail** — no column lists, no
 types. When this document and `schema.sql` disagree about structure, the schema
@@ -146,7 +147,8 @@ action is recorded in the activity log.
 | Admin — money | ledger section on the student page | `Billing`, `LedgerUIManager` |
 | Admin — intake | `admin/leads.php`, `admin/lead*.php`, `admin/incomplete_inquir*.php` | `LeadManagement`, `InquiryManagement` |
 | Admin — semester setup | `admin/semester/`, `admin/import/`, `admin/setup/` | `SemesterManagement`, `CsvImport` + one `*CsvImport` per flow |
-| Admin — maintenance (developer) | `admin/migrations.php`, `admin/activity_log.php`, `admin/email_log.php`, `admin/l/` | `MigrationRunner`, `ActivityLog`, `EmailLog`, `LogViewer` |
+| Admin — maintenance (developer) | `admin/migrations.php`, `admin/activity_log.php`, `admin/email_log.php`, `admin/l/`, `admin/api_tokens.php` | `MigrationRunner`, `ActivityLog`, `EmailLog`, `LogViewer`, `ApiTokens` |
+| API and MCP (programs and AI agents) | `api/` (one file per operation), `mcp/index.php`, `profile/api_tokens.php` | `ApiTokens`, `ApiRequests`, `ApiLog`, `SqlReadOnly`, and `api/_lib/` (`Api`, the registry, `ApiSerialize`, `ApiViews`, `McpServer`) |
 | Public intake | `inquiry/`, `register/` | `InquiryManagement`, `LeadManagement`, `StripeCheckout` |
 | Shared UI | — | `ApplicationUI` (nav/header), `LessonDetailUIManager` (notes+materials modal), `*UIManager` |
 
@@ -746,7 +748,14 @@ specific meanings (§9) and must not be restyled for aesthetic reasons.
   a flash message. See `docs/php-guidelines.md`.
 - **All SQL lives in `www/lib/` manager classes.** Pages call managers.
 - **Every write is logged** to the activity log; every email attempt to the email
-  log. Both are browsable under Admin > Maintenance by developers.
+  log. Both are browsable under Admin > Maintenance by developers. Each
+  activity entry also says how it arrived (`via`: a page, the API, an AI
+  agent through MCP, a scheduled job) and, for the API and MCP, which token.
+- **Programs and AI agents act as a person.** The API (`www/api/`) and the
+  MCP server (`www/mcp/`) are a thin layer over the same manager classes the
+  pages call, reached with a token a person makes for themselves on My
+  Profile > API Access. A token can do what its owner can do and nothing
+  more; there are no bot accounts. See `docs/api-spec.md`.
 - **Notes are append-only** — lesson notes, lead notes, and uncompleted-form
   notes are never edited or deleted, and always show who wrote them and when.
 - **Permission checks live next to the data.** Who may see a lesson is one

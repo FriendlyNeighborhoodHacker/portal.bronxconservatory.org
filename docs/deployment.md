@@ -392,6 +392,72 @@ and run the deploy script. Until then the public registration and
 information-request pages open with a large "This web site is in development"
 notice linking to www.bronxconservatory.org.
 
+## The API and the MCP server (AI agents)
+
+What they are and what each endpoint does is in `docs/api-spec.md`. To turn
+them on for a deployed site:
+
+1. **Deploy, then apply the migration**
+   `2026-12-02_api_tokens_and_activity_via.sql` from Admin > Maintenance >
+   Migrations. It adds the `api_tokens` and `api_requests` tables and two
+   columns to `activity_log`. Until it is applied the site works as before
+   (the activity log keeps writing), and My Profile > API Access says the
+   migration is pending.
+2. **Check that Apache passes the `Authorization` header to PHP.**
+   `www/api/.htaccess` and `www/mcp/.htaccess` ask it to. Test with any
+   address under `/api/`:
+
+   ```
+   curl https://{site}/api/auth/get_me.php
+   ```
+
+   answers `not_authenticated` (good: the API is reachable). With a token
+   in the header it should answer with your own name:
+
+   ```
+   curl -H "Authorization: Bearer <token>" https://{site}/api/auth/get_me.php
+   ```
+
+   If that still says `not_authenticated`, the header is being stripped
+   before PHP sees it; the host's PHP handler needs `CGIPassAuth On` (or the
+   `SetEnvIf` line in those files) to be allowed.
+3. **Nothing else is needed for a client that can send a header** (Claude
+   Code, Claude Desktop's config file). The person makes a token on My
+   Profile > API Access; the page shows the command to paste.
+4. **For an AI app that can only be given a URL** (a custom connector added
+   in Claude's settings: claude.ai, the phone apps, Desktop's Connectors
+   screen), add to `config.local.php` and run the deploy script:
+
+   ```php
+   define('MCP_ALLOW_URL_TOKEN', true);
+   ```
+
+   The person then makes a **connector token** on the same page and pastes
+   the address it shows (`https://{site}/mcp/index.php?token=...`) into the
+   app. Adding `&mode=read` to that address offers only the tools that
+   change nothing, whatever the token allows.
+
+   This is a stopgap. The web server writes that whole address, token
+   included, to its access log, which on shared hosting we cannot filter.
+   So: only connector tokens are accepted in a URL, they expire (30 days by
+   default, 90 at most; Renew on the page makes the next one), and the
+   portal's own logs never record the query string. Turn the flag off when
+   no one needs it. On a server whose log format we control, leave the
+   query string out of the access log (`%U` in place of `%r` in the
+   `LogFormat`), or build the OAuth flow (api-spec.md §5.1) and retire the
+   flag.
+
+**Seeing what a token did.** Admin > Maintenance > Activity Log has a "Done
+through" filter (Web, API, MCP, Scheduled job); entries made through a token
+carry a badge naming it. Admin > Maintenance > Server Logs > API Requests is
+the call-by-call log, reads included (`logs/api.log` under the web root's
+`logs/`, which is not served; `API_LOG_FILE` in `config.local.php` moves
+it). Admin > Maintenance > API Tokens lists every token and can revoke any.
+
+**Stopping an agent.** Revoke its token (the person on their API Access
+page, or a developer on API Tokens). It stops on its next call. Removing
+someone's admin flag, or deleting their account, stops all of their tokens.
+
 ## Day to day
 
 - **Deploy by hand:** as the site account, run `~/deploy/{site}.sh`. Then, if

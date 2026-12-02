@@ -91,24 +91,13 @@ if ($action === 'send_reset') {
         header('Location: /admin/user_edit.php?id=' . $userId . '&err=' . urlencode('Access denied.'));
         exit;
     }
-    if (empty($user['email']) || !$hasLogin) {
-        header('Location: /admin/user_edit.php?id=' . $userId . '&err=' . urlencode('Password reset requires an activated account with an email address.'));
-        exit;
-    }
-
     try {
-        // Use the existing password reset functionality
-        $token = UserManagement::setPasswordResetToken($user['email']);
-        
-        if ($token) {
-            header('Location: /admin/user_edit.php?id=' . $userId . '&msg=' . urlencode('Password reset email sent to ' . $user['email'] . '.'));
-            exit;
-        } else {
-            header('Location: /admin/user_edit.php?id=' . $userId . '&err=' . urlencode('Failed to send password reset email.'));
-            exit;
-        }
+        // The rule (an activated account with an email) lives in UserManagement.
+        $sentTo = UserManagement::sendPasswordResetByAdmin(UserContext::getLoggedInUserContext(), $userId);
+        header('Location: /admin/user_edit.php?id=' . $userId . '&msg=' . urlencode('Password reset email sent to ' . $sentTo . '.'));
+        exit;
     } catch (Exception $e) {
-        header('Location: /admin/user_edit.php?id=' . $userId . '&err=' . urlencode('Error sending password reset email: ' . $e->getMessage()));
+        header('Location: /admin/user_edit.php?id=' . $userId . '&err=' . urlencode($e->getMessage()));
         exit;
     }
 }

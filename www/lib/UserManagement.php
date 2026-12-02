@@ -44,7 +44,7 @@ class UserManagement {
 
     private static function assertAdmin(?UserContext $ctx): void {
         if (!$ctx || !$ctx->admin) { 
-            throw new RuntimeException('Admins only'); 
+            throw new ForbiddenException('Admins only'); 
         }
     }
 
@@ -55,13 +55,13 @@ class UserManagement {
         require_once __DIR__ . '/StudentTeacherManagement.php';
 
         if (!$ctx) {
-            throw new RuntimeException('Login required');
+            throw new ForbiddenException('Login required');
         }
         if ($ctx->admin || $ctx->id === $targetUserId) {
             return;
         }
         if (!StudentTeacherManagement::isParentOf($ctx->id, $targetUserId)) {
-            throw new RuntimeException('Forbidden (assertCanUpdate)');
+            throw new ForbiddenException('Forbidden (assertCanUpdate)');
         }
     }
 
@@ -117,7 +117,7 @@ class UserManagement {
     public static function sendAccountInvite(?UserContext $ctx, int $userId): void {
         $user = self::findById($userId);
         if (!$user) {
-            throw new InvalidArgumentException('User not found.');
+            throw new NotFoundException('User not found.');
         }
         if (empty($user['email'])) {
             throw new InvalidArgumentException('That person has no email address.');
@@ -469,6 +469,12 @@ class UserManagement {
                 if ($existing && $existing['password_hash'] !== '') {
                     throw new InvalidArgumentException('Email is required for users who can sign in.');
                 }
+            } else {
+                // An address belongs to one account (it is the login).
+                $holder = self::findByEmailAnyState($val);
+                if ($holder && (int)$holder['id'] !== $id) {
+                    throw new InvalidArgumentException('Email already exists.');
+                }
             }
             $set[] = 'email = ?';
             $params[] = $val;
@@ -603,5 +609,100 @@ class UserManagement {
         }
         
         return $ok;
+    }
+
+    // ── Who may see a person (the API's read rule; pages may adopt it) ────
+
+    /** Admins, the person themselves, and a parent of theirs. */
+    public static function canView(?UserContext $ctx, int $userId): bool {
+        if (!$ctx) {
+            return false;
+        }
+        if ($ctx->admin || $ctx->id === $userId) {
+            return true;
+        }
+        require_once __DIR__ . '/StudentTeacherManagement.php';
+        return StudentTeacherManagement::isParentOf($ctx->id, $userId);
+    }
+
+    public static function assertCanView(?UserContext $ctx, int $userId): void {
+        if (!self::canView($ctx, $userId)) {
+            throw new ForbiddenException('You may not see that person.');
+        }
+    }
+
+    /**
+     * An admin sends someone the "reset your password" email (Admin > Users).
+     * Only for an account that can already sign in; someone who has never
+     * set a password gets an account invite instead. Returns the address it
+     * went to.
+     */
+    public static function sendPasswordResetByAdmin(UserContext $ctx, int $userId): string {
+        self::assertAdmin($ctx);
+        $user = self::findById($userId);
+        if (!$user || !empty($user['is_deleted'])) {
+            throw new NotFoundException('User not found.');
+        }
+        if (empty($user['email']) || $user['password_hash'] === '') {
+            throw new InvalidArgumentException('Password reset requires an activated account with an email address.');
+        }
+        if (self::setPasswordResetToken((string)$user['email']) === null) {
+            throw new RuntimeException('Failed to send password reset email.');
+        }
+        self::log('user.password_reset_sent', $userId, ['email' => $user['email']]);
+        return (string)$user['email'];
+    }
+
+    /**
+     * Active people with exactly this name (case-insensitive), so a caller
+     * that is about to create someone can ask "is this the same person?"
+     * first. Rows: id, first_name, last_name, email, is_student, is_teacher,
+     * is_parent.
+     */
+    public static function findActiveByName(string $firstName, string $lastName): array {
+        $st = self::pdo()->prepare(
+            'SELECT u.id, u.first_name, u.last_name, u.email,
+                    EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = u.id) AS is_student,
+                    EXISTS (SELECT 1 FROM teacher_profiles tp WHERE tp.user_id = u.id) AS is_teacher,
+                    EXISTS (SELECT 1 FROM parenthood ph WHERE ph.parent_user_id = u.id) AS is_parent
+             FROM users u
+             WHERE u.is_deleted = 0 AND LOWER(u.first_name) = LOWER(?) AND LOWER(u.last_name) = LOWER(?)
+             ORDER BY u.id'
+        );
+        $st->execute([self::str($firstName), self::str($lastName)]);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Make someone an admin or a developer, or take that away, under the
+     * rules Admin > Users applies: nobody changes their own flags (that is
+     * how an admin locks themselves out); an admin must be able to sign in,
+     * or have an email to be invited at; and only a developer hands out or
+     * removes the developer flag.
+     */
+    public static function setRoleFlag(UserContext $ctx, int $userId, string $role, bool $value): void {
+        self::assertAdmin($ctx);
+        if (!in_array($role, ['admin', 'developer'], true)) {
+            throw new InvalidArgumentException('Role must be admin or developer.');
+        }
+        $user = self::findById($userId);
+        if (!$user || !empty($user['is_deleted'])) {
+            throw new NotFoundException('User not found.');
+        }
+        if ($userId === $ctx->id) {
+            throw new ForbiddenException('You cannot change your own admin or developer access.');
+        }
+        if ($value && $user['password_hash'] === '' && trim((string)($user['email'] ?? '')) === '') {
+            throw new InvalidArgumentException('A person without a login cannot be an admin. Give them an email address first.');
+        }
+        if ($role === 'developer') {
+            $me = self::findById($ctx->id);
+            if (!$me || empty($me['is_admin']) || empty($me['is_developer'])) {
+                throw new ForbiddenException('Only a developer may change who is a developer.');
+            }
+            self::setDeveloperFlag($ctx, $userId, $value);
+        } else {
+            self::setAdminFlag($ctx, $userId, $value);
+        }
     }
 }

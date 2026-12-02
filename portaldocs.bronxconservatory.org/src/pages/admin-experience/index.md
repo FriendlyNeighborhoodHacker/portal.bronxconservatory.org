@@ -35,6 +35,7 @@ Each operational flow has its own detailed page:
 | [Change a Lesson's Duration](/admin-experience/change-lesson-duration) | One-week changes, and standing changes with pro-rata accounting |
 | [Assign a Substitute Teacher](/admin-experience/assign-a-substitute) | Covering one lesson, and what changes for everyone |
 | [Cancellations & One-Off Changes](/admin-experience/cancellations-and-one-offs) | Cancelling, attendance, room changes, ad hoc lessons |
+| [Connect an AI Agent](/admin-experience/connect-an-ai-agent) | Letting an AI assistant work in the portal as you, with an API token |
 
 ## The main pages
 

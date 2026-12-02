@@ -81,7 +81,7 @@ class RealDataLoader {
      */
     public static function load(?UserContext $ctx, string $root, bool $reset = true): array {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
         $root = rtrim($root, '/');
         $manifest = self::manifest($root);

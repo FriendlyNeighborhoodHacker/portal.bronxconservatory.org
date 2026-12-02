@@ -18,17 +18,16 @@ require_csrf();
 $ctx = UserContext::getLoggedInUserContext();
 
 try {
-    $person = UserManagement::adoptOrCreatePerson($ctx, [
+    // Adopts the account an email already belongs to, and merges instruments
+    // so adopting an existing student never drops any.
+    $person = StudentTeacherManagement::createStudent($ctx, [
         'first_name' => (string)($_POST['first_name'] ?? ''),
         'last_name' => (string)($_POST['last_name'] ?? ''),
         'email' => (string)($_POST['email'] ?? ''),
+        'class_of' => (string)($_POST['class_of'] ?? ''),
+        'instrument_ids' => (array)($_POST['instrument_ids'] ?? []),
     ]);
     $userId = (int)$person['id'];
-    StudentTeacherManagement::ensureStudentProfile($ctx, $userId, [
-        'class_of' => (string)($_POST['class_of'] ?? ''),
-    ]);
-    // Merge instruments so adopting an existing student never drops any.
-    InstrumentCatalog::addStudentInstruments($ctx, $userId, array_map('intval', (array)($_POST['instrument_ids'] ?? [])));
 
     $_SESSION['people_flash'] = $person['existed']
         ? 'That email already belonged to an account — it is now marked as a student and updated below.'

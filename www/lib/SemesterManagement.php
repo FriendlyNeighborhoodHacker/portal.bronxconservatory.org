@@ -67,7 +67,7 @@ class SemesterManagement {
     ): void {
         self::assertAdmin($ctx);
         if (!self::find($semesterId)) {
-            throw new InvalidArgumentException('Semester not found.');
+            throw new NotFoundException('Semester not found.');
         }
         [$season, $year, $start, $end] = self::validateSemesterFields($season, $year, $startDate, $endDate);
         $pricing = self::validatePricingFields($pricing);
@@ -146,7 +146,8 @@ class SemesterManagement {
             if ($float < 0) {
                 throw new InvalidArgumentException(ucfirst(str_replace('_', ' ', $key)) . ' cannot be negative.');
             }
-            $out[$key] = number_format($float, 2);
+            // No thousands separator: "1,200.00" is not a number to the database.
+            $out[$key] = number_format($float, 2, '.', '');
         }
         $lessons = (int)($pricing['lessons_per_semester'] ?? 15);
         if ($lessons <= 0) {
@@ -549,6 +550,87 @@ class SemesterManagement {
         self::assertAdmin($ctx);
         self::pdo()->prepare('DELETE FROM semester_location_dates WHERE id=?')->execute([$locationDateId]);
         self::log($ctx, 'semester.location_date_deleted', ['location_date_id' => $locationDateId]);
+    }
+
+    public static function findLocationDate(int $locationDateId): ?array {
+        $st = self::pdo()->prepare(
+            'SELECT sld.*, l.name AS location_name FROM semester_location_dates sld
+             JOIN locations l ON l.id = sld.location_id WHERE sld.id = ?'
+        );
+        $st->execute([$locationDateId]);
+        return $st->fetch() ?: null;
+    }
+
+    /**
+     * Add or change one class date by hand and bring the calendar's
+     * consequences along, as the class-dates import does: confirmed
+     * reservations and hold blocks at that location gain or lose that day's
+     * lesson. Hours left out are the location's declared hours for that
+     * weekday (or the hours the date already has). Returns the row id.
+     */
+    public static function saveClassDate(
+        ?UserContext $ctx, int $semesterId, int $locationId, string $date,
+        string $status = 'active', ?string $title = null, ?string $startTime = null, ?string $endTime = null
+    ): int {
+        self::assertAdmin($ctx);
+        $semester = self::find($semesterId);
+        if (!$semester) {
+            throw new NotFoundException('Semester not found.');
+        }
+        $date = self::normalizeDate($date, 'Date');
+        if ($date < (string)$semester['start_date'] || $date > (string)$semester['end_date']) {
+            throw new InvalidArgumentException('That date is outside ' . self::label($semester) . ' (' . $semester['start_date'] . ' to ' . $semester['end_date'] . ').');
+        }
+        if (!in_array($locationId, array_map('intval', array_column(self::activeLocations($semesterId), 'id')), true)) {
+            throw new InvalidArgumentException('That location is not active this semester.');
+        }
+        $existing = null;
+        foreach (self::locationDates($semesterId, $locationId) as $row) {
+            if ((string)$row['date'] === $date) {
+                $existing = $row;
+            }
+        }
+        $dayOfWeek = (int)date('w', strtotime($date));
+        $declared = null;
+        foreach (self::locationWeekdays($semesterId, $locationId) as $row) {
+            if ((int)$row['day_of_week'] === $dayOfWeek) {
+                $declared = $row;
+            }
+        }
+        $startTime = ($startTime !== null && trim($startTime) !== '') ? $startTime : ($existing['start_time'] ?? $declared['start_time'] ?? null);
+        $endTime = ($endTime !== null && trim($endTime) !== '') ? $endTime : ($existing['end_time'] ?? $declared['end_time'] ?? null);
+        if ($startTime === null || $endTime === null) {
+            throw new InvalidArgumentException(
+                'That location has no declared hours on ' . self::dayName($dayOfWeek) . 's this semester, so the start and end time are needed.'
+            );
+        }
+        $start = self::normalizeTimeOfDay((string)$startTime, 'Start time');
+        $end = self::normalizeTimeOfDay((string)$endTime, 'End time');
+        if ($end <= $start) {
+            throw new InvalidArgumentException('End time must be after the start time.');
+        }
+        $id = self::upsertLocationDate($ctx, $semesterId, $locationId, $date, $start, $end, $status, $title ?? ($existing['title'] ?? null));
+        self::resyncLocationCalendar($ctx, $semesterId, $locationId);
+        return $id;
+    }
+
+    /** Remove one class date and take that day's future lessons and hold blocks with it. */
+    public static function deleteClassDate(?UserContext $ctx, int $locationDateId): void {
+        self::assertAdmin($ctx);
+        $row = self::findLocationDate($locationDateId);
+        if (!$row) {
+            throw new NotFoundException('Class date not found.');
+        }
+        self::deleteLocationDate($ctx, $locationDateId);
+        self::resyncLocationCalendar($ctx, (int)$row['semester_id'], (int)$row['location_id']);
+    }
+
+    /** Confirmed reservations and hold blocks track calendar edits. */
+    private static function resyncLocationCalendar(?UserContext $ctx, int $semesterId, int $locationId): void {
+        require_once __DIR__ . '/ReservationManagement.php';
+        require_once __DIR__ . '/HoldBlockManagement.php';
+        ReservationManagement::resyncLessonsForLocation($ctx, $semesterId, $locationId);
+        HoldBlockManagement::resyncHoldBlocksForLocation($ctx, $semesterId, $locationId);
     }
 
     /** All class dates for a semester (optionally one location), date order. */
@@ -1152,7 +1234,7 @@ class SemesterManagement {
 
     private static function assertAdmin(?UserContext $ctx): void {
         if (!$ctx || !$ctx->admin) {
-            throw new RuntimeException('Admins only');
+            throw new ForbiddenException('Admins only');
         }
     }
 
