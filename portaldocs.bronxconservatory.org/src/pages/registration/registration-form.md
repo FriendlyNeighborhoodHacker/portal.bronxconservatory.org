@@ -7,7 +7,9 @@ description: The public registration wizard — quote, policies, payment plan, a
 # Registration Form
 
 The public registration wizard at `/register/` serves families who are ready
-to enroll — new and returning alike. It is only open when the
+to enroll. A returning family with an account does better to start from
+[Re-registration](/registration/re-registration), which is this same wizard
+with their answers filled in. It is only open when the
 `registration_semester_id` setting names a semester; otherwise visitors are
 told registration is closed.
 
@@ -109,8 +111,9 @@ draft, carrying any staff notes onto the lead.
 Submitting creates a lead with `source='registration'` and one
 `lead_students` row per student. **Any payment is held on the lead** —
 `amount_paid_cents`, `stripe_checkout_session_id`, `paid_at` — until an admin
-converts the lead, at which point the payment moves to a chosen student's
-ledger.
+converts the lead. Then it is set against the charges of the students who were
+given a time, and anything left over is kept as a credit (see
+[Convert a Lead](/admin-experience/convert-a-lead)).
 
 ## Design intent: two paths from one form
 

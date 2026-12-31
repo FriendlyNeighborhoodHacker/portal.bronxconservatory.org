@@ -1,13 +1,13 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: Files & Infrastructure
-description: DB-backed file storage, settings, migrations tracking, and the activity log.
+description: DB-backed file storage, settings, migrations tracking, the activity log, and API tokens.
 ---
 
 # Files & Infrastructure
 
 **Tables:** `public_files`, `private_files`, `settings`, `schema_migrations`,
-`activity_log`
+`activity_log`, `api_tokens`, `api_requests`
 
 ## `public_files` and `private_files`
 
@@ -63,7 +63,36 @@ production installations, and are applied through Admin &gt; Migrations
 
 Every write action and every login is logged: `user_id` (`NULL` when there is
 no acting user), a short `action_type` string (e.g. `lead.status_changed`),
-and `json_metadata` with the details. Indexed on `created_at`, `user_id`, and
-`action_type`. Browsable by developers in Admin &gt; Maintenance. Like the
+and `json_metadata` with the details. **`via`** says how the action arrived:
+`web` (a page), `api` (a direct API call), `mcp` (an AI agent), or `cron` (a
+scheduled job); for the API and agents, `api_token_id` says which token. So
+"she did it" and "her agent did it" can be told apart, and filtered. Indexed on
+`created_at`, `user_id`, `action_type`, and `via`. Browsable by developers in Admin &gt; Maintenance. Like the
 email log, writing to it is a standing rule of the codebase — every mutator
 class logs what it did.
+
+## `api_tokens`
+
+How a program calls the JSON API (`www/api/`), or an AI agent the MCP server
+(`www/mcp/`), as a person. A token belongs to a real user and can do what that
+user can do on the site. Only its SHA-256 hash is stored, so it is shown
+exactly once.
+
+- **`kind`** — `header` (sent as `Authorization: Bearer …`) or `url` (a
+  "connector token" carried in the MCP address, which must expire and is
+  accepted only where `MCP_ALLOW_URL_TOKEN` is on). `oauth` and `app_session`
+  are reserved for later.
+- **`scopes`** — `*` for everything the user may do, or a list that narrows
+  this one token. New tokens default to `read`.
+- **`last_used_at`**, **`expires_at`**, **`revoked_at`**.
+
+The endpoints, the scopes, and the rules for posting money are specified in
+`docs/api-spec.md` in the repository. See
+[Connect an AI Agent](/admin-experience/connect-an-ai-agent) for using one.
+
+## `api_requests`
+
+Protection against posting money twice. An API write such as recording a
+payment carries a `request_id` made up by the caller; the first answer is kept
+here, so a program retrying after a timeout gets that answer back and posts
+nothing new. Unique per user and `request_id`.

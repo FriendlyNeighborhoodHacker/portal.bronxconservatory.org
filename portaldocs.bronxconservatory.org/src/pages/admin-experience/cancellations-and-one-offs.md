@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: Cancellations & One-Off Changes
-description: Cancelling a lesson, marking attendance, one-week location changes, and ad hoc lessons.
+description: Cancelling a lesson, make-up credits, marking attendance, one-week location changes, and ad hoc lessons.
 ---
 
 # Cancellations & One-Off Changes
@@ -12,14 +12,20 @@ click on an empty cell to add something.
 
 ## Cancel a lesson
 
-The red **Cancel lesson** button in the modal, behind a confirmation:
-"It disappears from this calendar and frees the slot. The family and the
-teacher still see it, marked cancelled."
+The red **Cancel lesson** button in the modal asks **why** before it does
+anything. The reason decides whether the student is owed a make-up lesson:
 
-That sentence is the whole design:
+| Reason | Rebookable? |
+| --- | --- |
+| The teacher had to cancel | Yes |
+| We are planning to rebook | Yes |
+| The parent cancelled with 24 hours notice | The admin decides, with a checkbox |
+| The parent cancelled without 24 hours notice | No |
 
-- The row is never deleted — `cancelled_at` and who cancelled it are stamped
-  on it.
+What cancelling means:
+
+- The row is never deleted — `cancelled_at`, who cancelled it, and the reason
+  are stamped on it.
 - The **slot is freed**: a cancelled lesson blocks nothing, so another lesson
   or a reservation move can take its time.
 - It disappears from the admin weekly grid, but **stays visible** on the
@@ -32,6 +38,21 @@ That sentence is the whole design:
 - No money moves — but note that a cancelled lesson counts as "used" in
   [duration-change accounting](/admin-experience/change-lesson-duration),
   since the family was still charged for it.
+
+## Make-up credits
+
+A rebookable cancellation gives the student one **make-up credit**, and booking
+a one-off lesson as a make-up uses it. The student's
+[Payments / Billing tab](/admin-experience/view-a-student) shows the count, and
+how it was reached, whenever a lesson has been cancelled that semester:
+
+> lessons in the semester's booking − lessons held or still on the calendar −
+> cancellations that are not rebookable = credits
+
+"On the calendar" includes missed lessons, so being absent earns no credit, and
+includes make-ups already booked. A cancellation from before reasons were
+recorded gives no credit. Credits are counted in lessons, not money: nothing is
+posted to the ledger.
 
 ## Mark a lesson missed (or attended)
 
@@ -53,8 +74,11 @@ the reservation; change that on the schedule grid.)
 ## Book a one-off lesson
 
 Clicking an **empty cell** on the weekly calendar opens the add modal
-(Lesson or Hold Block tab). For a lesson: pick a student (typeahead) and a
-duration — teacher, location, date, and time come from the cell.
+(Lesson or Hold Block tab). For a lesson: pick a student (typeahead), a
+duration, and **why it is being added** — Make-up lesson, Extra lesson, or
+Other — with an optional note. Teacher, location, date, and time come from the
+cell. Only a **make-up** uses a make-up credit. The reason and note show in the
+lesson's dialog and on the student's Lessons tab, with who added it.
 
 A one-off is a real commitment, so it is conflict-checked against the
 teacher's schedule like anything else. But it deliberately differs from a
@@ -72,7 +96,9 @@ generated lesson:
 ## Hold blocks on the calendar
 
 The same add modal's **Hold Block** tab books one-off held time for a teacher
-(a meeting, an appointment) on that date only; standing weekly hold blocks
+(a meeting, an appointment) on that date only, for any multiple of 30 minutes
+up to four hours (**Other** covers the less usual lengths). Clicking a hold
+block changes that week's time, length, or title; standing weekly hold blocks
 (lunch every Saturday) are managed on the schedule grid. Held time occupies
 the slot in every conflict check, which is how it protects a teacher's break
 from being booked over.

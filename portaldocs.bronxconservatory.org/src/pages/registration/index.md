@@ -16,10 +16,14 @@ from `welcome.php` (the URL the organization hands out):
   — the full registration wizard. Quotes an itemized price and can take
   payment on the spot.
 
+Families who already have an account take a third path:
+**[Re-registration](/registration/re-registration)**, the same wizard started
+from their home page with their answers filled in.
+
 ## Everything is staged
 
-The single most important thing to understand about both forms: **neither
-creates a live account.** Submissions become rows in the
+The single most important thing to understand about both public forms:
+**neither creates a live account.** Submissions become rows in the
 [`leads` and `lead_students`](/data-model/leads-intake) tables and nothing
 else — no `users` row, no profiles, no reservations. Even a payment made
 during registration is held on the lead.
@@ -27,8 +31,9 @@ during registration is held on the lead.
 Live data is created only when an admin **converts** the lead
 (Admin &gt; Leads): that creates the parent user (or adopts an existing one
 by email), the child users with student profiles and instruments, the
-`parenthood` links, optional reservation placements, and moves any held
-payment onto a student's ledger. See
+`parenthood` links, optional reservation placements, and sets any held payment
+against the students' charges. (The one exception is a returning family that
+keeps the same lessons and pays in full: that lead converts itself.) See
 [Convert a Lead to a Family](/admin-experience/convert-a-lead) for the
 conversion walkthrough.
 

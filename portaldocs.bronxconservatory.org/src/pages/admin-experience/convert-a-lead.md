@@ -16,8 +16,14 @@ lead is converted.
 The form opens with a **preview table** — a dry-run summary of what will
 happen: whether the parent will be *created* ("no login until invited") or
 will *adopt an existing account* matched by email ("phone/address are filled
-in, nothing is overwritten with blanks"), what each student gets, and where a
-held payment will land.
+in, nothing is overwritten with blanks"), what each student gets, and what
+happens to a held payment. For a
+[re-registration](/registration/re-registration) it says that existing accounts
+are updated and nobody new is created.
+
+Next is the **semester** the reservations go into: the one the lead registered
+for, or for an inquiry, the one registration is open for. Changing it reloads
+the page with that semester's schedule and clears any time already chosen.
 
 Then, per lead student (already-converted students render as "Already
 converted — nothing more to choose here"):
@@ -27,21 +33,24 @@ converted — nothing more to choose here"):
   option, the label says so and the admin picks which; inquiry students
   default to their first interest that maps to a real instrument (Bass →
   Double Bass, Guitar Ensemble → Guitar), or none.
-- **Date of birth** — optional; the label notes the family-supplied "Class
-  of" year if there is one.
-- **A reservation placement** — a "Choose a time…" button opens the schedule
+- **Date of birth** — optional. Left blank for a student who gave a "Class of"
+  year, an approximate birthdate is stored instead (March 1 of the class year
+  minus 18) and marked as approximate.
+- **A reservation placement** — with what the family asked for (location, days,
+  times, notes) shown just above it, a "Choose a time…" button opens the schedule
   picker: the semester's weekly grid with occupied cells unclickable, a
   client-side fit check ("That would run into the next booking…"), and a
   server-side advisory re-check (`schedule_slot_check.php`). Placement is
   optional — "convert now and place them from the Schedule later" is always
   available, and is the only option when the semester has no
   location-teacher columns yet. The duration defaults to the lead's lesson
-  length (30 for inquiry students).
-- **Payment target** — shown only when the lead holds a payment: which
-  student's ledger the payment should land on.
+  length (30 for inquiry students). Once a time is chosen the button names it,
+  and a note says whether converting will confirm and charge it or leave it
+  pending. A returning student who already holds a reservation that semester is
+  moved to the chosen time, not given a second one.
 
-An inquiry lead has no semester of its own, so placement uses the admin's
-currently selected semester.
+There is no payment to assign: the page says where any part of a held payment
+that the charges do not use will go.
 
 ## What the system does, in order
 
@@ -58,12 +67,14 @@ slots, and a clash discovered mid-way would leave half-made records:
 Then `LeadManagement::convertLead` runs, step by step:
 
 1. **Parent** — adopt-or-create by email. Adoption restores a soft-deleted
-   account if that's what the email matches, and fills in only *empty*
-   fields — an existing account's data is never blanked. Creation makes a
+   account if that's what the email matches. The address given on the lead is
+   saved to the account, but a blank answer never erases what is on file. (A
+   re-registration names the account itself, and updates the name and phone
+   too.) Creation makes a
    user with no password (`password_hash = ''`) and **sends no email**.
 2. **Students** — for each lead student not yet converted: a user with no
    email and no login, a student profile (DOB, class-of), instruments,
-   and the `parenthood` link. Each student's
+   and the `parenthood` link. A returning student is updated instead. Each student's
    `converted_student_user_id` is written immediately, so progress is durable.
 3. **Reservations** — the slot is re-checked at booking time, then:
    - **the lead has paid** (in full, or the first installment): the
@@ -76,7 +87,9 @@ Then `LeadManagement::convertLead` runs, step by step:
      [confirmed on the schedule](/admin-experience/view-semester-schedule).
 4. **Payment** — if the lead holds a Stripe payment, it is recorded as
    `payment` credits: each student confirmed in step 3 is credited up to what
-   they now owe. Anything left over (or the whole payment, when no time was
+   they now owe — on the installment plan, only the fees and the first half of
+   the tuition, so the rest is there for a sibling's first installment.
+   Anything left over (or the whole payment, when no time was
    chosen) stays with an only child as their credit; in a family with more
    than one child it becomes the parent's **parent credit**, which is used
    automatically whenever one of their children is charged. There is no

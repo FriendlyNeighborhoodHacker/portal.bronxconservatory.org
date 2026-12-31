@@ -53,9 +53,13 @@ Role-defining: a row here makes its user a student. The primary key **is**
 separate id. An adult who takes lessons themselves gets a `student_profiles`
 row on their own `users` row; there is no separate "adult student" concept.
 
-Columns: `date_of_birth`, `class_of` (a `YEAR` — expected graduation),
+Columns: `date_of_birth`, `date_of_birth_is_approximate`, `class_of` (a `YEAR` — expected graduation),
 `experience_level` ENUM(`none`,`beginner`,`intermediate`,`advanced`),
 `school_name`, `grade`, `demographic`.
+
+`date_of_birth_is_approximate` marks a stand-in birthday. Converting a lead
+with a class year but no date of birth stores March 1 of the year the student
+turns 18 (class year − 18) and sets the flag; saving a real date clears it.
 
 `demographic` is ENUM(`B`,`L`,`W`,`AAPI`,`O`), NULL when not recorded, and is
 **admin-only**: it is read and written solely through

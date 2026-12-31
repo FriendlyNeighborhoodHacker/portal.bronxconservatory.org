@@ -38,7 +38,8 @@ some real person's action.
      desktop app's Connectors screen. You get one web address to paste.
      It always expires (30 days unless you choose otherwise, 90 at most).
    - **Header token** for a program that can send a header, such as Claude
-     Code.
+     Code. The page gives you the command to run. It can last up to a year, or
+     until you revoke it.
 5. Press **Make token**. The page shows the token **once**. Copy it then;
    it cannot be shown again.
 
@@ -93,4 +94,11 @@ another. It costs nothing.
 
 Developers can open **Admin > Maintenance > Activity Log** and choose
 **Done through: MCP** to see everything done by agents, each entry with the
-person it acted as and the token it used.
+person it acted as and the token it used. **Admin > Maintenance > API Tokens**
+lists every token on the site and can revoke any of them.
+
+## For programmers
+
+The same operations are available to programs as a JSON API under `/api/`,
+using a header token. The endpoints, scopes, and rules are in
+`docs/api-spec.md` in the repository.

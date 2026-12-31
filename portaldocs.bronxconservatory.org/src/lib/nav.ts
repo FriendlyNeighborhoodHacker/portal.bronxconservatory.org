@@ -37,6 +37,7 @@ export const navItems: NavItem[] = [
     children: [
       { title: 'Inquiry Form', slug: 'registration/inquiry-form' },
       { title: 'Registration Form', slug: 'registration/registration-form' },
+      { title: 'Re-registration', slug: 'registration/re-registration' },
     ],
   },
   { title: 'Parent Experience', slug: 'parent-experience' },

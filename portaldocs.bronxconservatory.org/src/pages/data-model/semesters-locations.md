@@ -7,13 +7,16 @@ description: The semester as the organizing unit — pricing, per-location calen
 # Semesters & Locations
 
 **Tables:** `semesters`, `locations`, `semester_locations`,
-`semester_location_dates`, `semester_location_teachers`
+`semester_location_weekdays`, `semester_location_dates`,
+`semester_location_teachers`
 
 ## `locations`
 
-The physical sites where BCM teaches, seeded with *Access Bronx Charter
-School* and *Bronx Community College*. Columns: `name`, `address`,
-`is_active`. Locations are global; which ones are in use for a given term is a
+Where BCM teaches, seeded with *Access Bronx Charter School* and *Bronx
+Community College*. Columns: `name`, `address`, `is_online`, `is_active`. A
+location with **`is_online`** set is taught by video: it has no address and is
+charged at the online rate, but otherwise it is an ordinary location with its
+own class days, hours, and teacher columns. Locations are global; which ones are in use for a given term is a
 per-semester decision (below).
 
 ## `semesters`
@@ -32,17 +35,17 @@ so each term can have its own prices):
 
 | Column | Meaning |
 | --- | --- |
-| `registration_fee` | Charged once per student when their reservation is confirmed |
+| `registration_fee` | Charged once per family per semester, when the first child's reservation is confirmed |
 | `lesson_fee_30_minutes` | Bronx residents: full-semester price for weekly 30-minute private lessons |
 | `lesson_fee_60_minutes` | Bronx residents: full-semester price for weekly 60-minute private lessons |
 | `guitar_ensemble_fee` | Bronx residents: full-semester price for 30-minute Guitar Ensemble |
 | `lesson_fee_30_minutes_nonresident` | Non-residents / online students: 30-minute lessons |
 | `lesson_fee_60_minutes_nonresident` | Non-residents / online students: 60-minute lessons |
 | `guitar_ensemble_fee_nonresident` | Non-residents / online students: Guitar Ensemble |
-| `recital_fee` | Charged per lesson block |
-| `installment_plan_fee` | One-time fee for paying tuition in two installments — opted into at confirmation, or applied by the daily sweep when a balance goes unpaid |
+| `recital_fee` | Charged once per student per semester, when their reservation is confirmed |
+| `installment_plan_fee` | One-time fee, once per family per semester, for paying tuition in two installments — opted into at confirmation, or applied by the daily sweep when a balance goes unpaid |
 | `second_installment_due_date` | Installment plan: when the remaining balance is due (always `start_date` + 4 weeks — the first day of the fifth week — set by the portal on every save) |
-| `lessons_per_semester` | Default 15; used for per-lesson price display on the registration form |
+| `lessons_per_semester` | Default 15; used for per-lesson prices on the registration form, late-start charges, and duration-change math |
 
 The fee columns are `DECIMAL(8,2)` dollars; they are converted to integer
 cents when charges are posted to the ledger.
@@ -70,7 +73,7 @@ predate declarations (none declared) are simply unchecked.
 
 ## `semester_location_dates`
 
-The **class calendar per location**, imported by CSV in the wizard (step 3).
+The **class calendar per location**, imported by CSV in the wizard (step 4).
 One row per (semester, location, date) — unique together — with `start_time`,
 `end_time`, a `status` ENUM(`active`,`inactive`), and a `title` (the CSV notes
 column: "Day 1", "Holiday Week").
@@ -83,7 +86,7 @@ drives lesson generation — a confirmed reservation produces one lesson per
 ## `semester_location_teachers`
 
 Which teachers teach at which location **on which day of the week** for a
-semester — wizard step 4, unique on (`semester_id`, `location_id`,
+semester — wizard step 5, unique on (`semester_id`, `location_id`,
 `teacher_user_id`, `day_of_week`). These are the **columns of the Semester
 Schedule** in the admin UI — the schedule draws one grid per class day, and a
 teacher who works Saturdays but not Tuesdays has a Saturday row only —
@@ -92,6 +95,11 @@ only be placed in a column that exists here, which is why carrying a schedule
 forward to a new semester skips reservations whose teacher no longer teaches
 at that location on that day.
 
+**`room`** is optional: the teacher's room there that day, or at an online
+location, their meeting link. It shows in the grid's column header and
+wherever a lesson's place is shown to teachers and families, with the link
+rendered as **Join**.
+
 Rows come from the wizard's CSV import (additive), and can also be added or
-removed one at a time from the teacher's edit page (its **Schedule Days**
-card) — removal is refused while anything is still scheduled in that column.
+removed one at a time, and given a room, from the teacher's edit page (its
+**Schedule Days** card) — removal is refused while anything is still scheduled in that column.

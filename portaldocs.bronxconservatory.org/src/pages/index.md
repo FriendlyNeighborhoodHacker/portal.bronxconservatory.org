@@ -42,6 +42,10 @@ A few concepts organize the whole system:
 - **Roles are derived, not stored.** A person is a teacher because they have a
   teacher profile, a parent because they are linked to a child — not because of
   a role column. One person can be several things at once.
+- **Programs act as people.** The portal has a JSON API and an MCP server, so
+  an AI assistant can work in it — always with one person's token, one
+  person's permissions, and that person's name in the activity log. See
+  [Connect an AI Agent](/admin-experience/connect-an-ai-agent).
 
 ## How this documentation is organized
 
@@ -49,9 +53,10 @@ A few concepts organize the whole system:
   readers comfortable with SQL. Split into eight categories with a page each.
 - **[User Model](/user-model)** — how the five kinds of users (parent, teacher,
   student, admin, developer) are represented and resolved.
-- **[User Registration](/registration)** — the two public intake forms: the
+- **[User Registration](/registration)** — the two public intake forms, the
   [Inquiry Form](/registration/inquiry-form) and the
-  [Registration Form](/registration/registration-form).
+  [Registration Form](/registration/registration-form), plus
+  [Re-registration](/registration/re-registration) for returning families.
 - **[Parent Experience](/parent-experience)**,
   **[Teacher Experience](/teacher-experience)**, and
   **[Student Experience](/student-experience)** — what each role sees and does.

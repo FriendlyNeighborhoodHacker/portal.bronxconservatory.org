@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: View the Calendar & a Week
-description: The semester's date list and the weekly grid of real lessons.
+description: The semester's dates by month or as a list, and the weekly grid of real lessons.
 ---
 
 # View the Calendar & a Week
@@ -12,20 +12,26 @@ abstract weekly pattern, these show real dates and real lessons.
 
 ## The semester view
 
-`/admin/calendar.php` is deliberately **not a month grid** — a month grid
-wastes most of its space on a program that meets one day a week. Instead it
-lists every class date in the semester chronologically: class days in green,
-breaks and holidays in purple with their title ("Holiday Week" — the class
-dates CSV's Notes column), each with its hours and locations. Locations that
-share a date and title are listed together; a date appears twice when its
-locations disagree. Clicking any date opens that week.
+`/admin/calendar.php` shows every class date in the semester, class days in
+green and breaks and holidays in purple, two ways:
+
+- **Month** (the default) — a small grid for every month of the semester at
+  once. A class date shows its title and the initials of its locations
+  ("BCC"); hovering gives them in full.
+- **List** — the dates in order, each with its title ("Holiday Week" — the
+  class dates CSV's Notes column), hours, and locations. Locations that share a
+  date and title are listed together; a date appears twice when its locations
+  disagree.
+
+Clicking any highlighted date opens that week, and **This week** and **Next
+week** at the top go straight to the two that staff look at most.
 
 ## The weekly view
 
 `/admin/calendar_week.php?date=…` is the schedule-grid shape for one real
 week (Sunday–Saturday, with Previous/Next), showing actual `lessons` and
 hold-block occurrences instead of the standing pattern. Like the schedule it
-draws one grid per class day — but headed by the real date ("Tuesday, Sep 8")
+draws one grid per class day and location — but headed by the real date ("Tuesday, Sep 8")
 and ordered chronologically within the week, each with only that day's
 teachers. The differences from the abstract grid all follow from "real":
 
@@ -54,9 +60,13 @@ own page:
 - **Substitute teacher**
   ([Assign a Substitute](/admin-experience/assign-a-substitute))
 - **Location** — this week only
-- **Cancel lesson** — its own red button, since it can't be undone
+- **Cancel lesson** — its own red button, which asks why, since it can't be
+  undone
   ([Cancellations & One-Off Changes](/admin-experience/cancellations-and-one-offs))
-- A link to the student's page — notes, parents, and charges live there.
+- An icon beside the student's name opens their page in a new tab — notes,
+  parents, and charges live there.
+
+A one-off lesson also says why it was added, with the note.
 
 Saving applies the changes in sequence and stops at the first refusal
 (length and substitute go first, since they're the two that can be refused
@@ -69,4 +79,5 @@ An empty cell adds a **one-off lesson or hold block** on that date only (see
 Press **Edit** to drag a lesson to another time — or onto another teacher's
 column, which makes that teacher the substitute for the week (see
 [Move a Lesson's Time](/admin-experience/move-a-lesson)). Grey hold-block
-occurrences can be clicked to retime, retitle, or remove just that week.
+occurrences can be clicked to retime, resize, retitle, or remove just that
+week.

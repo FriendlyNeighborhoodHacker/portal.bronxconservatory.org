@@ -7,17 +7,21 @@ description: Recording manual payments, scholarships, and custom adjustments aga
 # Accept a Check & Other Ledger Entries
 
 Money taken outside the portal — a check, cash, Zelle — is recorded from the
-**Charges and Payments** section of the
+**Payments / Billing** tab of the
 [student's page](/admin-experience/view-a-student)
-(`/admin/student.php?id=N`).
+(`/admin/student.php?id=N&tab=billing`).
 
 ## What the section shows
 
 - **Current balance** — the student's *all-time* balance
   (`SUM(debits) − SUM(credits)` across every semester): "$X due", "$X
-  credit", or "Paid in full."
+  credit", "Paid in full", or "No balance due" for a student who was never
+  charged.
+- **Parent credit**, when a parent holds one (see below).
 - **A line-item table** for the currently selected semester: date, type,
-  description, charge, credit.
+  description, who entered it and when, charge, credit. An online payment
+  shows its Stripe reference, linked to the payment in the Stripe Dashboard
+  where there is one.
 - If the selected semester's entries don't add up to the all-time balance, an
   **"Earlier charges and payments"** disclosure lists everything else — the
   balance is always explainable from what's on screen.
@@ -48,6 +52,24 @@ balance)**, an amount, and a required description; it lands as entry type
 > fee exists on the semester (and in the registration quote) but has no
 > automatic posting, so it must be entered by hand as a custom charge.
 
+## Parent credit
+
+Money a parent has paid that no child's charges have used yet, usually from a
+registration payment in a family with more than one child. It is shared by the
+family and used automatically: whenever one of the children is charged, first
+that child's own credit is used, then the parent's. For a family on the
+installment plan it pays the fees and the first half of the tuition; the
+second half is not due yet, so that money is left for a sibling.
+
+The balance and history are on the parent's page. The parent sees it on their
+own [Billing page](/parent-experience), where they can also put it toward a
+balance themself.
+
+**Move Credit to Parent** appears here when the student is in credit and the
+parent has another child. It moves any amount up to the student's credit to the
+parent, where a sibling's charges can use it. Apart from that, a parent credit
+cannot be added to or adjusted by hand.
+
 ## The installment fee
 
 The installment plan fee is the one charge that can post without an admin in
@@ -57,11 +79,12 @@ end of the first day of the semester…"). It reaches a ledger three ways:
 
 - the family **chose the installment plan during registration** (it's in
   their quote);
-- the admin **ticked "include installment fee"** in the reservation
-  confirmation dialog;
+- **"include installment fee" was ticked** in the reservation confirmation
+  dialog (it is ticked already when the family chose the plan at
+  registration);
 - the **daily sweep** — from the second day of the semester, any confirmed
   student who still owes part of that term and doesn't already carry the fee
-  is charged it. Never twice per term. Admins can preview today's sweep (a
+  is charged it. Never twice per term, and only once per family. Admins can preview today's sweep (a
   dry run listing exactly who would be charged) and run it by hand at
   **Admin › Maintenance › Installment Fee Sweep**
   (`/admin/installment_fees.php`).

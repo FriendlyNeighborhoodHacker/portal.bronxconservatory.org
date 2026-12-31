@@ -19,7 +19,10 @@ teaching a regular slot. It's grouped into "Teaching this semester" (labeled
 with their locations) and "Other teachers." The first option, "No substitute
 — the usual teacher," clears the assignment.
 
-The one hard requirement: **the substitute has to be free at that hour.** The
+The lesson's own teacher is left out of the list and refused by the server:
+nobody covers for themselves.
+
+The other hard requirement: **the substitute has to be free at that hour.** The
 pick is conflict-checked against the substitute's own lessons and hold blocks
 at that moment, and an already-booked cover is refused. (There is no check
 that the substitute is assigned to that location or semester — that's

@@ -27,6 +27,12 @@ One submission from one of the two public forms, discriminated by
   holds a free-text option from the `inquiry_semester_options` setting (not a
   `semesters` row).
 
+A returning family's [re-registration](/registration/re-registration) is a
+`registration` lead that also names accounts that already exist:
+**`reregistering_family_user_id`** is the parent (or adult student), and
+**`keeps_current_lessons`** is 1 when nothing about the lessons changed, so
+that payment in full confirms them.
+
 **`status`** ENUM(`new`,`contacted`,`scheduled`,`converted`,`declined`) is the
 admin's working state for the lead.
 
@@ -36,7 +42,8 @@ The rest of the columns fall into groups:
   `phone`, `sms_consent`, `newsletter_opt_in`, and a nullable address block
   (nullable because an inquiry can be abandoned mid-flow or come from outside
   the US; the registration wizard enforces its own address rules).
-- **Scheduling preferences (registration):** `location_preference`,
+- **Scheduling preferences (registration):** `location_preference` (a site, or
+  "Online Lessons", which leaves the next two empty),
   `preferred_days` (JSON array of day names), `availability_blocks` (JSON
   array of `9-11`, `11-1`, `1-3`, `3-5`, `5-7`), `scheduling_notes`.
 - **Inquiry-only:** `owned_instruments` (JSON) + `owned_instruments_other`,
@@ -45,11 +52,12 @@ The rest of the columns fall into groups:
   `inquiry_comments`.
 - **Both:** `referral_source` (validated in PHP so options can change without
   DDL), `policies_agreed_at`, `installment_plan`.
-- **Money:** `quote_json` (the itemized quote as computed at submit),
+- **Money:** `nonresident_pricing` (1 = quoted at the non-resident / online
+  rate), `quote_json` (the itemized quote as computed at submit),
   `amount_quoted_cents`, `amount_due_now_cents`, `amount_paid_cents`,
   `stripe_checkout_session_id` (unique), `stripe_payment_intent_id`,
   `paid_at`. A payment made during registration is **held on the lead** until
-  conversion moves it to a student's ledger.
+  conversion sets it against the students' charges.
 - **Conversion tracking:** `converted_parent_user_id`, `converted_at`.
 
 ## `lead_students`
@@ -65,6 +73,10 @@ The mapping to a real `instruments` row is picked by the admin at convert
 time. **`converted_student_user_id`** makes conversion idempotent:
 already-converted rows are skipped on re-entry, so a conversion that failed
 half-way can simply be run again.
+
+On a re-registration, **`existing_student_user_id`** names the student the row
+is about, so converting updates that person instead of creating one, and
+**`renewed_reservation_id`** names the lesson being renewed.
 
 ## `lead_notes`
 

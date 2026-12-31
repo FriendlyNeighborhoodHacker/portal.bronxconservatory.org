@@ -44,6 +44,9 @@ the admin adjust it before posting:
   the original fee minus (per-lesson × used).
 - **New charge** — the new length's per-lesson cost × lessons remaining.
 
+Both use the same lesson rate (Bronx resident, or non-resident / online) that
+confirming the reservation would.
+
 Both amounts are **editable** before posting, which is the point of the
 screen: the formula prices against the full-semester fee even when the
 reservation generated fewer lessons (a mid-semester start, say), and integer

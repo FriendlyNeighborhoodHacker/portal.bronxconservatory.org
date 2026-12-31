@@ -23,12 +23,19 @@ Reserves a weekly slot — teacher + location + `day_of_week` (0=Sunday …
 (default 30) — for one **student** for a whole semester. FKs to the semester,
 teacher, location, student, and creator.
 
+**`first_lesson_date`** is set only for a student who joins part-way through.
+Lessons are then generated only on class dates on or after it, keeping their
+place in the calendar (someone who joins on Day 7 has lessons 7–15), and
+confirming charges for only those lessons. `NULL` means the whole semester. A
+late start is never carried forward to the next semester.
+
 The `status` ENUM is the reservation's lifecycle, and it has side effects:
 
 - **`pending_reach_out`** — the default; the org still needs to call the
   family. Rows carried forward from a previous semester also start here.
 - **`pending_confirmation`** — the family has been reached; awaiting a yes.
-  A slot placed while converting a lead starts here.
+  A slot placed while converting an unpaid lead starts here; a paid lead's
+  slot is created `confirmed`.
 - **`confirmed`** — the slot is real. Moving to confirmed **generates the
   `lessons` rows** from the location's active dates *and posts the semester's
   charges* (registration, lessons, recital fee) to the student's ledger.
@@ -53,12 +60,24 @@ reservation — never created ad hoc, with one exception (one-offs, below).
   across regeneration; `0` for a one-off. Unique on
   (`semester_lesson_reservation_id`, `lesson_number`).
 - **Per-occurrence overrides:** `location_id_override` (moved rooms this
-  week), `substitute_teacher_user_id` (who actually taught).
+  week), `substitute_teacher_user_id` (who actually taught; never the lesson's
+  own teacher).
 - **`attended`** — `NULL` = unmarked, `1` = attended, `0` = missed. Set by the
   teacher from their day view.
 - **`cancelled_at`** / `cancelled_by_user_id` — a called-off lesson: hidden
   from the admin calendar, still shown to the family and teacher, and no
   longer holds the slot.
+- **`cancel_reason`** ENUM(`teacher`,`rebook_planned`,`parent_24h`,
+  `parent_late`) and **`cancel_rebookable`** — why it was cancelled, and
+  whether the student is owed a make-up. `NULL` on cancellations from before
+  reasons were recorded, which give no credit.
+- **`adhoc_reason`** ENUM(`makeup`,`extra`,`other`) and **`adhoc_note`** —
+  one-offs only: why the lesson was added. Only a `makeup` uses a make-up
+  credit.
+
+**Make-up credits** are not stored; they are worked out from these columns
+(`LessonManagement::makeupCreditsForStudent`). See
+[Cancellations & One-Off Changes](/admin-experience/cancellations-and-one-offs).
 
 ## `semester_hold_block_reservations`
 
@@ -67,7 +86,8 @@ recurring break. Structurally the same weekly slot as a lesson reservation
 (semester, teacher, location, day, time, duration), but held for the teacher
 rather than a student, so it carries a `title` ("Lunch") instead of a student,
 and its status ENUM is just `active`/`deleted` — **no confirmation and no
-billing**. Its blocks materialize as soon as it is created. Deleting removes
+billing**. Its length is any multiple of 30 minutes, up to four hours. Its
+blocks materialize as soon as it is created. Deleting removes
 future blocks and keeps past ones as a record of the teacher's day.
 
 Each block also has a **`block_type`** ENUM(`hold`, `guitar_ensemble`,

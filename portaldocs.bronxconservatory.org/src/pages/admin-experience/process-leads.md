@@ -33,12 +33,17 @@ and when it was submitted. Rows are newest-first, paged at 25/50/100.
 source:
 
 - **Registration leads** show scheduling preferences (location, preferred
-  days, availability blocks, notes), the policies-agreed timestamp, and a
+  days, availability blocks, notes), the tuition rate they were quoted (Bronx
+  resident or non-resident / online), the policies-agreed timestamp, and a
   payment card: quoted total, installment vs. full, amount due now, amount
   paid with date and Stripe reference, and the itemized quote lines.
 - **Inquiry leads** show the inquiry details instead — term label, owned
   instruments, theory interest and knowledge, prior study, referral source,
   comments — and no payment card (inquiries never quote).
+- **[Re-registrations](/registration/re-registration)** are registration leads
+  from families already in the portal. Their pill says **Re-registration**, and
+  the page says whether the family is keeping the same lessons or asked for
+  changes.
 
 The students table adapts the same way: instrument/lesson-length/ensemble for
 registration students, age/enrollment-status/interests for inquiry students,
@@ -46,7 +51,7 @@ plus a Converted column once conversion has happened.
 
 ## Statuses and notes move together
 
-The **Add a note** form at the bottom is the only way status changes in the
+The **Add a note** form at the bottom, under the history, is the only way status changes in the
 UI, and it is append-only by design: each save inserts a `lead_notes` row
 (with `status_after` recording any status change made in the same save) and
 updates the lead's status in the same transaction — the history can never
@@ -56,12 +61,15 @@ each other.
 The one validation: you must **write a note or change the status** — an empty
 save is rejected. An empty note *with* a status change is fine; it renders in
 the history as "Marked **contacted**." Notes migrated from the old
-single-notes column show as authored by "Imported."
+single-notes column show as authored by "Imported"; on a re-registration, a
+note by "Portal" explains why paid-for lessons could not be confirmed
+automatically.
 
 ## Converted leads and the account invite
 
 Once a lead is converted (see [Convert a Lead](/admin-experience/convert-a-lead)),
-the detail page shows a banner linking to the created parent and students —
+the detail page shows a banner linking to the parent and students, with each
+student's current slot, its status, and a link to that semester's schedule —
 and, when the parent has an email but no password yet, a **Send Account
 Invite** button.
 

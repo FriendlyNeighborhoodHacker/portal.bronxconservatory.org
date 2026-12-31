@@ -6,7 +6,7 @@ description: The ledger that makes every balance explainable, and Stripe webhook
 
 # Billing & Payments
 
-**Tables:** `ledger_entries`, `stripe_webhook_events`
+**Tables:** `ledger_entries`, `parent_credit_entries`, `stripe_webhook_events`
 
 ## `ledger_entries`
 
@@ -20,7 +20,8 @@ SUM(debits) - SUM(credits)   -- per for_student_user_id
 Key columns:
 
 - **`for_student_user_id`** — money is tracked per *student*, not per parent.
-  A parent's balance is the sum over their children.
+  A parent's balance is the sum over their children. Money that is not yet any
+  one child's is a [parent credit](#parent_credit_entries).
 - **`accounting_type`** ENUM(`debit`,`credit`) — charges are debits; payments,
   scholarships, and downward adjustments are credits.
 - **`entry_type`** ENUM(`registration`, `lessons`, `recital_fee`,
@@ -32,8 +33,7 @@ Key columns:
   groups a family's balance by, and what "are they on schedule?" is judged
   against: half the term's charges two weeks before it starts, the rest
   before the first lesson — or, on the installment plan, by the semester's
-  **second installment due date** (semesters without one fall back to the
-  old half-way-lesson rule). Only entries that genuinely belong to no term —
+  **second installment due date**, the first day of its fifth week. Only entries that genuinely belong to no term —
   an old book fee, say — leave it `NULL`. `ON DELETE SET NULL`.
 - **`stripe_checkout_session_id`** / **`stripe_payment_intent_id`** — set on
   entries recorded from Stripe.
@@ -54,7 +54,9 @@ Charge posting is idempotent too: confirming a reservation posts its debits
 at most once per student + semester + entry type
 (`Billing::postSemesterConfirmationCharges`), un-confirming reverses them
 (`reverseSemesterConfirmationCharges`), and the daily installment-fee sweep
-never charges a fee that is already live on the term.
+never charges a fee that is already live on the term. The **registration fee**
+and the **installment plan fee** go further: each is charged once per *family*
+per semester, so a sibling's confirmation posts neither again.
 
 ### The policy: line-item confirmation first
 
@@ -67,9 +69,22 @@ without its acknowledgement; duration changes go through their own
 ### How entries are created
 
 - **Confirming a reservation** posts the semester's registration, lessons,
-  and recital-fee debits, priced from the `semesters` row. The **installment
-  plan fee** posts only when the admin ticks "include installment fee" in
-  the confirmation dialog.
+  and recital-fee debits, priced from the `semesters` row. The lesson rate is
+  chosen at that moment (`Billing::lessonRateFor`): online for a slot at an
+  online location, otherwise resident or non-resident by the addresses on the
+  student's and parents' accounts, with no address on file counting as
+  resident. The ledger line names it ("Semester lessons, Non-resident,
+  30-minutes"). A reservation with a **first lesson date** is charged lessons
+  only for the class days that remain; registration and recital fees are not
+  prorated. The **installment plan fee** posts only when "include installment
+  fee" is ticked in the confirmation dialog, which happens by itself for a
+  family that chose the plan when registering.
+- **Converting a paid lead** confirms the slots chosen for its students, posts
+  those same charges, and sets the payment against them. See
+  [Convert a Lead](/admin-experience/convert-a-lead).
+- **Parent credit** — whenever a student is charged, what they then owe is paid
+  from their parents' credit, as a `payment` line "Paid from parent credit
+  (Name)".
 - **The daily installment-fee sweep**
   (`www/bin/apply_installment_fees.php`, run nightly by cron — see
   `docs/cron.md`): from the second day of a semester on, confirmed students
@@ -92,6 +107,34 @@ without its acknowledgement; duration changes go through their own
   portal (semester wizard step 8); re-uploading the same file is a no-op
   (rows already on the ledger are skipped), though identical rows *within*
   one file are deliberately all imported.
+
+## `parent_credit_entries`
+
+Money a parent has paid that no child's charges have used yet. It exists so
+that a family payment made before every child has a confirmed slot is not parked
+on one child, where a sibling could never use it. It is the parent's own small
+ledger: `credit` rows add to it, `debit` rows are uses, and the balance is
+credits minus debits.
+
+Key columns: `parent_user_id`, `accounting_type`, `amount_cents`,
+`semester_id`, the two Stripe identifiers (unique per parent, so one payment
+cannot be credited twice), and on `debit` rows `applied_to_student_user_id` and
+`ledger_entry_id`, the payment line it created on the child's ledger.
+
+How it moves:
+
+- **In** — the unused part of a registration payment, for a family with more
+  than one child; or an admin's **Move Credit to Parent** on a student in
+  credit. It cannot be adjusted by hand any other way.
+- **Out, automatically** — whenever one of the children is charged, after that
+  child's own credit. On the installment plan it pays the fees and the first
+  half of the tuition only; the second half is not due yet, so the money stays
+  available to a sibling.
+- **Out, by choice** — a parent can apply it to a child's balance from their
+  Billing page, including an installment plan's second half.
+
+Reversing a student's charges returns the money to the student's ledger, not to
+the parent credit.
 
 ## `stripe_webhook_events`
 

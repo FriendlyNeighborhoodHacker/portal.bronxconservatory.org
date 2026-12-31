@@ -30,10 +30,17 @@ students, who are simply users with a student profile of their own.
    inactive `semester_location_dates` on the student's weekday surface as
    "Holiday Week" instead of a silent gap. The Next Lesson card carries its
    notes-and-materials thread **inline** — the chat bubbles, the add-a-note
-   box, and the materials button sit right on the card, no modal needed.
+   box, and the materials button sit right on the card, no modal needed. The
+   other upcoming lessons show their notes and materials inline too, with a
+   small link that opens the modal to add more. An online lesson says
+   "Online", with a **Join** link when the teacher's meeting link is set.
 3. **My Materials** — every resource attached to this semester's lessons, in
    chronological order of the lesson it came from — the semester's
    accumulated sheet music, recordings, and links in one place.
+
+At the bottom of the page, **Reregister for next semester** starts
+[re-registration](/registration/re-registration). A child with their own login
+can re-register only themself.
 
 Notes-related buttons are light green throughout, so "where the notes live"
 reads at a glance on every card.

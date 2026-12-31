@@ -20,7 +20,8 @@ On a fresh install, Schedule and Calendar redirect to
 `/admin/setup/index.php` — "Welcome! Let's set up the portal." — which walks
 through the prerequisites:
 
-1. **Locations** — confirm or CSV-import the teaching sites.
+1. **Locations** — confirm or CSV-import the teaching sites. An `Online`
+   column ("yes") marks a location taught by video.
 2. **Teachers** — CSV-import the teaching staff. Rows match existing people
    by email (then by phone), get a `users` row with an empty password (no
    login), and a teacher profile.
@@ -28,7 +29,8 @@ through the prerequisites:
    row per person, where a student row's "Parents" column names or emails
    their parents (each must match another row or an existing person).
    Anyone listed as a parent becomes a parent; everyone else becomes a
-   student; siblings naturally share parent rows.
+   student; siblings naturally share parent rows. A "yes" under `Date of
+   Birth Approximate` marks a birthday that is only a stand-in.
 4. **Create your first semester** — unlocked once locations and teachers
    exist.
 
@@ -50,8 +52,7 @@ families on the installment plan. It is not entered: it is always the first
 day of the semester's fifth week (four weeks after the start date), and moves
 with the start date. It appears in the fee notices on the registration form
 and billing pages, and drives the "behind on payments" rule for
-installment-plan families (semesters without one fall back to the old
-half-way-lesson rule).
+installment-plan families.
 
 Duplicate season+year is rejected ("Fall 2026 already exists"). On success
 the new semester immediately becomes the admin's selected semester.
@@ -104,18 +105,20 @@ dates that are no longer active and generate any newly active ones.
 
 ### Step 5 — Location teachers (`location_teachers`)
 
-`Teacher Name`, `Location Name`, `Day` (optional) — which teachers teach
-where, and on which day of the week. These become the **columns of the
+`Teacher Name`, `Location Name`, `Day` (optional), `Room` (optional) — which
+teachers teach where, and on which day of the week. `Room` is the teacher's
+room there, or their meeting link at an online location. These become the **columns of the
 Semester Schedule** — the schedule draws one grid per class day, and a
 teacher appears only in the grids of the days listed here; nothing can be
 scheduled for a teacher at a location on a day without one. A blank `Day`
 assigns the teacher to every weekday the location holds classes on. The
-import is purely additive (existing assignments are skipped, never removed).
+import never removes anything: existing assignments are skipped, apart from
+taking on a new `Room`.
 
 Assignments can also be edited one at a time from the teacher's edit page:
 the **Schedule Days** card lists the teacher's (location, day) pairs for the
 selected semester, with an "Add a day…" select offering every remaining
-valid pair and a Remove button per row. Removing is refused while the
+valid pair, a room (or meeting link) box, and a Remove button per row. Removing is refused while the
 teacher still has reservations, hold blocks, or calendar lessons there that
 day — the column can't be pulled out from under a schedule.
 
@@ -138,10 +141,11 @@ schedule grid and can be changed later in the block's edit modal.
 One row per weekly lesson slot — how an existing schedule moves into the
 portal: `Student Name` (or email), `Teacher Name`, `Location Name`, `Day`,
 `Start Time`, `Duration Minutes` (blank = 30), `Status` (pending reach out /
-pending confirmation / confirmed).
+pending confirmation / confirmed), and an optional `First Lesson Date` for a
+student who joins part-way through.
 
 - Confirmed rows **generate their lessons but post no charges** — balances
-  carried over from the old system come in step 7, so nobody is billed
+  carried over from the old system come in step 8, so nobody is billed
   twice.
 - Rows are checked against the location's calendar ("no active class dates
   on Saturdays this semester") and five layers of conflicts, including
@@ -168,7 +172,7 @@ The chain ends on the Semester Schedule.
 
 ## The other way in: pre-populate from a previous semester
 
-Instead of the step-6 CSV, `/admin/semester/prepopulate.php` copies a
+Instead of the step-7 CSV, `/admin/semester/prepopulate.php` copies a
 previous semester's schedule: every student keeps their teacher, location,
 day, and time, and **everything arrives as `pending_reach_out`** — the list
 to call through. Nothing is confirmed, no lessons are generated, and nobody
@@ -189,4 +193,9 @@ each one's status *last* semester — before committing:
 - Deleted reservations, and reservations whose student or teacher has since
   been soft-deleted, don't come across at all.
 
-Hold blocks are not carried forward — import them per semester (step 5).
+Hold blocks are not carried forward — import them per semester (step 6). Nor
+is a late start: every carried-over reservation is for the whole semester.
+
+Families can then renew for themselves:
+[re-registering](/registration/re-registration) picks up the pending
+reservation this creates.

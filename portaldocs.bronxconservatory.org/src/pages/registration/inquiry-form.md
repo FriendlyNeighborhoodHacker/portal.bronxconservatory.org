@@ -15,12 +15,12 @@ price.
 A short multi-page flow, each page saving as it goes:
 
 1. **Contact** (`contact.php`) — parent name, email, phone, newsletter opt-in,
-   SMS consent. The submit is protected by invisible reCAPTCHA (Enterprise,
+   SMS consent (texts are limited to three a year). The submit is protected by invisible reCAPTCHA (Enterprise,
    score-based; skipped entirely when no keys are configured). Passing it
    writes a row to `incomplete_inquiries`.
 2. **Address** (`address.php`) — mailing address. Only the city (and, in the US,
    the state) is required; street and postal code are optional, and the form
-   tolerates non-US addresses. Updates the same row and bumps
+   tolerates non-US addresses. No city is assumed. Updates the same row and bumps
    `last_step_completed` to 2.
 3. **Student** (`student.php`) — the student's name, age, and whether they are
    a new or continuing student. Completing this step **promotes** the
@@ -32,6 +32,9 @@ A short multi-page flow, each page saving as it goes:
    in the free theory program and current theory knowledge, how they heard
    about BCM, and any questions or comments.
 5. **Done** (`done.php`) — confirmation.
+
+Required fields are marked with a red asterisk. **Back** never insists on
+them, so a family can step back from a half-filled page.
 
 ## Drop-off capture
 
