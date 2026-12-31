@@ -15,6 +15,7 @@ require_once __DIR__ . '/../lib/StudentTeacherManagement.php';
 require_once __DIR__ . '/../lib/InstrumentCatalog.php';
 require_once __DIR__ . '/../lib/SemesterManagement.php';
 require_once __DIR__ . '/../lib/ScheduleGridData.php';
+require_once __DIR__ . '/../lib/ReregistrationManagement.php';
 Application::init();
 require_admin();
 
@@ -27,7 +28,10 @@ if (!$lead) {
 $students = LeadManagement::studentsForLead($leadId);
 $instruments = InstrumentCatalog::all();
 
-$existingParent = UserManagement::findByEmailAnyState((string)$lead['email']);
+$isReregistration = !empty($lead['reregistering_family_user_id']);
+$existingParent = $isReregistration
+    ? UserManagement::findById((int)$lead['reregistering_family_user_id'])
+    : UserManagement::findByEmailAnyState((string)$lead['email']);
 
 $flashError = $_SESSION['lead_flash_error'] ?? null;
 unset($_SESSION['lead_flash_error']);
@@ -95,7 +99,10 @@ header_html('Convert lead — ' . $lead['parent_first_name'] . ' ' . $lead['pare
       <tr>
         <td><strong><?=h($lead['parent_first_name'] . ' ' . $lead['parent_last_name'])?></strong> (parent)</td>
         <td class="small">
-          <?php if ($existingParent): ?>
+          <?php if ($isReregistration && $existingParent): ?>
+            <span class="status-pending">Updates the existing account of
+              <?=h($existingParent['first_name'] . ' ' . $existingParent['last_name'])?></span> with the name, phone and address they gave.
+          <?php elseif ($existingParent): ?>
             <span class="status-pending">Adopts the existing account of
               <?=h($existingParent['first_name'] . ' ' . $existingParent['last_name'])?>
               (<?=h($lead['email'])?>)</span> — phone/address are filled in, nothing is overwritten with blanks.
@@ -110,6 +117,8 @@ header_html('Convert lead — ' . $lead['parent_first_name'] . ' ' . $lead['pare
         <td class="small">
           <?php if (!empty($student['converted_student_user_id'])): ?>
             <span class="small">Already converted — no change.</span>
+          <?php elseif (!empty($student['existing_student_user_id'])): ?>
+            <span class="status-pending">Updates the existing student</span> — no new student is created.
           <?php else: ?>
             <span class="status-verified">Creates the student</span> with profile, instrument, and parent link.
           <?php endif; ?>
@@ -148,12 +157,28 @@ header_html('Convert lead — ' . $lead['parent_first_name'] . ' ' . $lead['pare
   <input type="hidden" name="lead_id" value="<?=$leadId?>">
   <input type="hidden" name="semester_id" value="<?=(int)($semester['id'] ?? 0)?>">
 
+  <?php $claimedReservationIds = []; ?>
   <?php foreach ($students as $student): ?>
     <?php
       $lsId = (int)$student['id'];
       $alreadyConverted = !empty($student['converted_student_user_id']);
       $defaultInstrumentId = LeadManagement::defaultInstrumentIdForLeadStudent($student);
       $oldRow = (array)($old['students'][$lsId] ?? []);
+      // A returning student's place: the reservation they hold this semester,
+      // and, when the family kept their lessons, that slot already picked.
+      $held = $semester ? ReregistrationManagement::reservationHeldFor($student, (int)$semester['id'], $claimedReservationIds) : null;
+      if ($held) {
+          $claimedReservationIds[] = (int)$held['id'];
+      }
+      $keptSlot = $semester && !$old ? ReregistrationManagement::keptSlotFor(
+          $lead, $student, (int)$semester['id'], $held ? array_diff($claimedReservationIds, [(int)$held['id']]) : $claimedReservationIds) : null;
+      if ($keptSlot) {
+          $oldRow = [
+              'res_teacher_user_id' => $keptSlot['teacher_user_id'], 'res_location_id' => $keptSlot['location_id'],
+              'res_day' => $keptSlot['day_of_week'], 'res_start_time' => $keptSlot['start_time'],
+              'res_duration' => $keptSlot['duration_minutes'],
+          ];
+      }
       $isCelloBass = $student['instrument'] === 'Cello/Bass';
       // An inquiry lead student has no lesson length yet; 30 is the house default.
       $defaultDuration = (int)($student['lesson_length_minutes'] ?? 0) ?: 30;
@@ -219,6 +244,13 @@ header_html('Convert lead — ' . $lead['parent_first_name'] . ' ' . $lead['pare
           <a href="#" data-pick-clear data-lead-student-id="<?=$lsId?>" id="pick<?=$lsId?>_clear"
              class="small<?=$pickedSummary !== '' ? '' : ' hidden'?>">Clear</a>
         </p>
+        <?php if ($held): ?>
+        <p class="small" style="margin-bottom:6px;">Holds <?=h(ReservationManagement::DAY_LABELS[(int)$held['day_of_week']]
+            . ' ' . date('g:i a', strtotime((string)$held['start_time'])) . ' with '
+            . $held['teacher_first_name'] . ' ' . $held['teacher_last_name'] . ', ' . $held['location_name']
+            . ' (' . str_replace('_', ' ', (string)$held['status']) . ')')?>. Choosing a time moves this
+          reservation; it does not add a second one.</p>
+        <?php endif; ?>
         <?php // The button names the chosen slot, so a pick is obvious at a glance. ?>
         <button type="button" class="button" data-pick-slot id="pick<?=$lsId?>_button"
                 data-lead-student-id="<?=$lsId?>"

@@ -25,6 +25,9 @@ $family = [
 
 // Save first so the form repopulates even when validation fails.
 $state = registration_state();
+if (!empty($state['reregister']['family_email'])) {
+    $family['email'] = $state['reregister']['family_email']; // read-only on the form
+}
 $state['family'] = $family;
 registration_save($state);
 
@@ -50,8 +53,9 @@ if (!preg_match('/^\d{5}(-\d{4})?$/', $family['address_zip'])) {
 // Save a drop-off draft (the same early save the inquiry flow does), so
 // staff can reach out to a family who starts registering and stops. Best
 // effort: a draft hiccup must never block a registration. Skipped once a
-// lead exists — the lead is the record then.
-if (empty($state['lead_id'])) {
+// lead exists — the lead is the record then — and when re-registering: staff
+// already know the family.
+if (empty($state['lead_id']) && !registration_is_reregistration($state)) {
     try {
         $_SESSION['registration_draft_id'] =
             InquiryManagement::recordRegistrationDraft(null, registration_draft_id(), $family);

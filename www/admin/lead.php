@@ -147,6 +147,10 @@ header_html($lead['parent_first_name'] . ' ' . $lead['parent_last_name'] . ' —
   <?php else: ?>
   <div class="card">
     <h3>Scheduling preferences</h3>
+    <?php if (!empty($lead['reregistering_family_user_id'])): ?>
+    <p class="small"><strong><?=!empty($lead['keeps_current_lessons'])
+        ? 'Keeping the same lessons as before.' : 'Returning family — asked for changes to their lessons.'?></strong></p>
+    <?php endif; ?>
     <p class="small">
       Location: <strong><?=h($lead['location_preference'] ?: 'No preference')?></strong><br>
       Days: <?=h($days ? implode(', ', $days) : '—')?><br>
@@ -235,7 +239,7 @@ header_html($lead['parent_first_name'] . ' ' . $lead['parent_last_name'] . ' —
       <div>
         <p class="small" style="margin-bottom:2px;">
           <strong><?=h(date('M j, Y g:i A', strtotime((string)$note['created_at'])))?></strong>
-          · <?=h($author !== '' ? $author : 'Imported')?>
+          · <?=h($author !== '' ? $author : (!empty($lead['reregistering_family_user_id']) ? 'Portal' : 'Imported'))?>
           <?=!empty($note['status_after']) ? '· ' . lead_status_html((string)$note['status_after']) : ''?>
         </p>
         <?php if ($body !== ''): ?>

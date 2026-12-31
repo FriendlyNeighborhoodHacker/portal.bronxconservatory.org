@@ -104,5 +104,11 @@ header_html('My Schedule');
 </div>
 <?php endif; ?>
 
+<?php
+  // The page itself says so when registration is not open yet. ?>
+<div class="actions" style="margin-top:24px;">
+  <a class="btn-cta" href="/register/reregister.php">Reregister for next semester</a>
+</div>
+
 <?php LessonDetailUIManager::renderModal(); ?>
 <?php footer_html(); ?>

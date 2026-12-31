@@ -9,17 +9,26 @@ $state = registration_require_step(1);
 $error = registration_flash_error();
 $family = (array)$state['family'];
 
-ApplicationUI::minimalHeaderHtml('Register — Family');
+$reregister = $state['reregister'] ?? null;
+// The email is how the family signs in, so it is changed from their profile.
+$emailLocked = $reregister && $reregister['family_email'] !== '';
+
+ApplicationUI::minimalHeaderHtml(registration_verb($state) . ' — Family');
 ?>
 <div style="max-width:720px;margin:0 auto;">
-  <h1>BCM <?=h(registration_semester_label($semester))?> Registration</h1>
+  <h1>BCM <?=h(registration_semester_label($semester))?> <?=$reregister ? 'Re-registration' : 'Registration'?></h1>
   <?=registration_steps_html(1)?>
 
+  <?php if ($reregister): ?>
+  <p>Re-register for <?=h(registration_semester_label($semester))?>. We&rsquo;ve filled in what we have on file &mdash;
+    please check it, and change anything that is out of date.</p>
+  <?php else: ?>
   <p>Please use this form to register<?php if (StripeCheckout::isConfigured()): ?> and pay tuition<?php endif; ?>,
     whether you live in the Bronx or not, and whether you want to study in person or online.
     It will take only about 5 minutes to complete. If you would like to discuss scheduling,
     have any questions, prefer to pay over the phone, or would like to be considered for
     scholarship, please still fill out this form and we will call you to follow up.</p>
+  <?php endif; ?>
 
   <p class="contact-callout">Rather do this with a person? <span>Call us at
     <a href="tel:+17188417415"><?=h(Settings::contactPhone())?></a> and we'll walk you through it.</span></p>
@@ -43,7 +52,8 @@ ApplicationUI::minimalHeaderHtml('Register — Family');
         <input type="tel" name="phone" required value="<?=h($family['phone'] ?? '')?>" placeholder="718-555-0123">
       </label>
       <label>Email
-        <input type="email" name="email" required value="<?=h($family['email'] ?? '')?>">
+        <input type="email" name="email" required value="<?=h($family['email'] ?? '')?>"<?=$emailLocked ? ' readonly' : ''?>>
+        <?php if ($emailLocked): ?><span class="small">This is the sign-in email. It can be changed from your profile.</span><?php endif; ?>
       </label>
     </div>
 
@@ -86,6 +96,7 @@ ApplicationUI::minimalHeaderHtml('Register — Family');
   </form>
 </div>
 
+<?php if (!$reregister): // staff already know a returning family ?>
 <script>
 // The moment a plausible email OR phone number is on the form, save a
 // drop-off draft in the background — a family who types either and walks
@@ -124,4 +135,5 @@ ApplicationUI::minimalHeaderHtml('Register — Family');
   });
 })();
 </script>
+<?php endif; ?>
 <?php ApplicationUI::minimalFooterHtml(); ?>

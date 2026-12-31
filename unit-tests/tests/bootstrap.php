@@ -37,6 +37,7 @@ require_once __DIR__ . '/../../www/lib/RealDataLoader.php';
 require_once __DIR__ . '/../../www/lib/StripeCheckout.php';
 require_once __DIR__ . '/../../www/lib/LeadManagement.php';
 require_once __DIR__ . '/../../www/lib/InquiryManagement.php';
+require_once __DIR__ . '/../../www/lib/ReregistrationManagement.php';
 require_once __DIR__ . '/../../www/lib/EmailTemplateManagement.php';
 require_once __DIR__ . '/../../www/lib/ScheduleGridData.php';
 require_once __DIR__ . '/../../www/lib/MigrationRunner.php';

@@ -37,15 +37,35 @@ if ($existing && !LeadManagement::canFamilyStillEdit($existing)) {
     exit;
 }
 $isResubmit = (bool)$existing;
+$students = registration_clean_students($state);
+$reregister = $state['reregister'] ?? null;
+$reregistration = null;
+if ($reregister) {
+    // Another tab, the other parent or staff may have got there first.
+    $stillOpen = ReregistrationManagement::lessonsForUser((int)$reregister['user_id'], (int)$semester['id']);
+    foreach (ReregistrationManagement::lessonsStillOnForm($reregister, $students) as $key => $lesson) {
+        if (isset($stillOpen['registered'][$lesson['student_user_id']])) {
+            registration_reset();
+            header('Location: /register/reregister.php');
+            exit;
+        }
+    }
+    $reregistration = [
+        'family_user_id' => (int)$reregister['family_user_id'],
+        'keeps_current_lessons' => !registration_lesson_changes($state),
+    ];
+    $students = ReregistrationManagement::leadStudents($reregister, $students);
+}
 try {
     $leadId = LeadManagement::createLead(
-        null,
+        $reregister ? UserContext::getLoggedInUserContext() : null,
         (int)$semester['id'],
         (array)$state['family'],
-        registration_clean_students($state),
+        $students,
         (array)$state['scheduling'],
         $installment,
-        $existing ? $leadId : null
+        $existing ? $leadId : null,
+        $reregistration
     );
 } catch (InvalidArgumentException $e) {
     registration_fail($e->getMessage(), '/register/review.php');
@@ -65,8 +85,10 @@ if ($changed) {
     unset($_SESSION['registration_payment_client_secret'], $_SESSION['registration_payment_lead_id']);
 }
 
+// Set on a resubmit too: a re-registration may be picking up an unpaid lead
+// from an earlier visit.
+$_SESSION['registration_lead_id'] = $leadId;
 if (!$isResubmit) {
-    $_SESSION['registration_lead_id'] = $leadId;
     $state['lead_id'] = $leadId;
     registration_save($state);
 

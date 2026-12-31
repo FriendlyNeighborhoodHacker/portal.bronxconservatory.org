@@ -371,6 +371,37 @@ slot is `pending_confirmation` with no charges. The registration fee is charged
 **once per family per semester**: a second child confirmed is not charged it
 again (`Billing`), which is also how the form quotes it.
 
+### Re-registration (`register/reregister.php`)
+
+The **Reregister for next semester** button at the bottom of the parent and
+student home pages. It is the registration wizard above, started by a signed-in
+family with their answers filled in (`ReregistrationManagement`), after a first
+page that shows each student's current day, time and location. It is for the
+semester registration is open for, and not once that semester has ended.
+
+What is renewed is the student's own pending reservation in that semester when
+staff have pre-populated it, otherwise their confirmed lesson from the family's
+latest earlier semester. A parent sees all their children (and themself, if
+they take lessons); a child with a login sees only themself.
+
+A **location** no longer active that semester, or a **time** whose teacher no
+longer teaches there that day or whose slot is taken, is left blank under
+"Availability has changed, please change your input here." and must be answered.
+
+- **Everything kept and paid in full** — the lead converts itself when the
+  payment is recorded: the reservations become **confirmed**, charges post and
+  the payment is set against them. If something prevents it (the slot was taken
+  in the meantime, say) the payment stays on the lead with a note for staff.
+- **Anything changed** — time, length, location, instrument, Guitar Ensemble, an
+  added student, or a note to staff — or the installment plan, or no payment:
+  the lead waits in Admin > Leads. Leaving a student out is not a change to the
+  others.
+
+The lead names the existing accounts, so converting it **updates** those people
+and **moves** the reservation they hold; it never creates them again. An added
+student whose name matches one of the family's children is that child. Contact
+details reach the accounts at conversion. The sign-in email is read-only here.
+
 ---
 
 # 6. Parent experience

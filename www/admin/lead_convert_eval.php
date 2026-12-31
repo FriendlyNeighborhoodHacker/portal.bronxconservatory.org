@@ -82,9 +82,10 @@ foreach ($postedStudents as $leadStudentId => $row) {
 
 // Two siblings picking the same slot would each look free on its own, so the
 // picks are checked against each other and then against the schedule
-// (LeadManagement::assertPlacementsFree).
+// (LeadManagement::assertPlacementsFree). A returning student's own
+// reservation is the one being moved, so it is not in the way.
 try {
-    LeadManagement::assertPlacementsFree($picks);
+    LeadManagement::assertPlacementsFree(LeadManagement::withHeldReservations($leadId, $picks));
 } catch (\Throwable $e) {
     $convertFail($e->getMessage());
 }

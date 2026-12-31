@@ -8,7 +8,7 @@ $state = registration_require_step(4);
 $error = registration_flash_error();
 $installment = $state['installment']; // null | 0 | 1
 
-ApplicationUI::minimalHeaderHtml('Register — Payment Plan');
+ApplicationUI::minimalHeaderHtml(registration_verb($state) . ' — Payment Plan');
 ?>
 <div style="max-width:720px;margin:0 auto;">
   <h1>Installment Plan</h1>

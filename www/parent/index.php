@@ -144,5 +144,12 @@ header_html('My Family');
   <div style="margin-top:8px;"><a class="btn-outline" style="padding:6px 14px;font-size:14px;" href="/profile/">Update my info</a></div>
 </div>
 
+<?php if ($children):
+  // The page itself says so when registration is not open yet. ?>
+<div class="actions" style="margin-top:24px;">
+  <a class="btn-cta" href="/register/reregister.php">Reregister for next semester</a>
+</div>
+<?php endif; ?>
+
 <?php LessonDetailUIManager::renderModal(); ?>
 <?php footer_html(); ?>

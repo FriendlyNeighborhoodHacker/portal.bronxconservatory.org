@@ -247,8 +247,13 @@ class LeadManagement {
      * answer — rewrite that lead (same id, so staff notes stay) instead of
      * making a second one. Only an unpaid, unconverted registration lead can
      * be rewritten.
+     *
+     * $reregistration: set when a signed-in family is renewing (see
+     * ReregistrationManagement) — ['family_user_id' => int,
+     * 'keeps_current_lessons' => bool]. The students then also carry
+     * 'existing_student_user_id' and 'renewed_reservation_id'.
      */
-    public static function createLead(?UserContext $ctx, ?int $semesterId, array $parent, array $students, array $scheduling, bool $installmentPlan, ?int $replaceLeadId = null): int {
+    public static function createLead(?UserContext $ctx, ?int $semesterId, array $parent, array $students, array $scheduling, bool $installmentPlan, ?int $replaceLeadId = null, ?array $reregistration = null): int {
         if ($replaceLeadId !== null) {
             $old = self::findLead($replaceLeadId);
             if (!$old || !self::canFamilyStillEdit($old)) {
@@ -294,6 +299,10 @@ class LeadManagement {
                 'instrument' => $instrument,
                 'lesson_length_minutes' => $length,
                 'guitar_ensemble' => !empty($student['guitar_ensemble']) ? 1 : 0,
+                'existing_student_user_id' => $reregistration
+                    ? ((int)($student['existing_student_user_id'] ?? 0) ?: null) : null,
+                'renewed_reservation_id' => $reregistration
+                    ? ((int)($student['renewed_reservation_id'] ?? 0) ?: null) : null,
             ];
         }
         if (!$cleanStudents) {
@@ -357,15 +366,23 @@ class LeadManagement {
                 $quote['due_now_cents'],
             ]);
             $leadId = $replaceLeadId ?? (int)$pdo->lastInsertId();
+            $pdo->prepare('UPDATE leads SET reregistering_family_user_id = ?, keeps_current_lessons = ? WHERE id = ?')
+                ->execute([
+                    $reregistration ? (int)$reregistration['family_user_id'] : null,
+                    !empty($reregistration['keeps_current_lessons']) ? 1 : 0,
+                    $leadId,
+                ]);
 
             $insert = $pdo->prepare(
-                'INSERT INTO lead_students (lead_id, first_name, last_name, class_of, instrument, lesson_length_minutes, guitar_ensemble)
-                 VALUES (?,?,?,?,?,?,?)'
+                'INSERT INTO lead_students (lead_id, first_name, last_name, class_of, instrument, lesson_length_minutes, guitar_ensemble,
+                                            existing_student_user_id, renewed_reservation_id)
+                 VALUES (?,?,?,?,?,?,?,?,?)'
             );
             foreach ($cleanStudents as $student) {
                 $insert->execute([
                     $leadId, $student['first_name'], $student['last_name'], $student['class_of'],
                     $student['instrument'], $student['lesson_length_minutes'], $student['guitar_ensemble'],
+                    $student['existing_student_user_id'], $student['renewed_reservation_id'],
                 ]);
             }
             $pdo->commit();
@@ -585,6 +602,12 @@ class LeadManagement {
         return $noteId;
     }
 
+    /** Leave staff a note that no person wrote (author NULL). */
+    public static function addSystemNote(int $leadId, string $body): void {
+        self::pdo()->prepare('INSERT INTO lead_notes (lead_id, body) VALUES (?,?)')->execute([$leadId, $body]);
+        self::log(null, 'lead.note_added', ['lead_id' => $leadId, 'system' => true]);
+    }
+
     /**
      * A lead's notes, oldest first, with author names joined. A NULL author is
      * a note carried over from the old single admin_notes column, which never
@@ -657,6 +680,10 @@ class LeadManagement {
                 'amount_cents' => $amountCents,
                 'reference' => $reference,
             ]);
+            // An unchanged re-registration paid in full needs nobody's
+            // decision: its lessons are confirmed now.
+            require_once __DIR__ . '/ReregistrationManagement.php';
+            ReregistrationManagement::confirmPaidLead($leadId);
         }
         return $recorded;
     }
@@ -893,7 +920,13 @@ class LeadManagement {
      * first information-request interest that maps to a real instrument.
      */
     public static function defaultInstrumentIdForLeadStudent(array $leadStudent): ?int {
-        $chosen = self::instrumentIdForChoice((string)($leadStudent['instrument'] ?? ''));
+        $choice = (string)($leadStudent['instrument'] ?? '');
+        // A returning bass player who keeps "Cello/Bass" is still on bass.
+        if ($choice === 'Cello/Bass' && !empty($leadStudent['existing_student_user_id'])
+            && in_array('Double Bass', InstrumentCatalog::namesForStudent((int)$leadStudent['existing_student_user_id']), true)) {
+            $choice = 'Double Bass';
+        }
+        $chosen = self::instrumentIdForChoice($choice);
         if ($chosen) {
             return $chosen;
         }
@@ -940,30 +973,21 @@ class LeadManagement {
         }
         $studentOptions = (array)($options['students'] ?? []);
 
-        // 1. Parent: adopt by email or create, then fill in contact details
-        //    non-destructively (only set what the lead knows).
-        $adopted = UserManagement::adoptOrCreatePerson($ctx, [
-            'first_name' => (string)$lead['parent_first_name'],
-            'last_name' => (string)$lead['parent_last_name'],
-            'email' => (string)$lead['email'],
-            'cell_phone' => (string)$lead['phone'],
-        ]);
+        // 1. Parent: a re-registration names the account. Otherwise adopt by
+        //    email or create, then fill in contact details non-destructively
+        //    (only set what the lead knows).
+        if (!empty($lead['reregistering_family_user_id'])) {
+            $adopted = ['id' => (int)$lead['reregistering_family_user_id'], 'existed' => true];
+        } else {
+            $adopted = UserManagement::adoptOrCreatePerson($ctx, [
+                'first_name' => (string)$lead['parent_first_name'],
+                'last_name' => (string)$lead['parent_last_name'],
+                'email' => (string)$lead['email'],
+                'cell_phone' => (string)$lead['phone'],
+            ]);
+        }
         $parentUserId = (int)$adopted['id'];
-        $profileFields = [];
-        foreach ([
-            'address_street_1' => 'address_street_1',
-            'address_street_2' => 'address_street_2',
-            'address_city' => 'address_city',
-            'address_state' => 'address_state',
-            'address_zip' => 'address_zip',
-        ] as $leadKey => $userKey) {
-            if (trim((string)($lead[$leadKey] ?? '')) !== '') {
-                $profileFields[$userKey] = (string)$lead[$leadKey];
-            }
-        }
-        if ($profileFields) {
-            UserManagement::updateProfile($ctx, $parentUserId, $profileFields);
-        }
+        self::updateFamilyAccountFromLead($ctx, $lead, $parentUserId);
 
         // 2. Students.
         $studentUserIds = [];
@@ -974,6 +998,20 @@ class LeadManagement {
                 continue;
             }
             $opts = (array)($studentOptions[$leadStudentId] ?? []);
+
+            if (!empty($leadStudent['existing_student_user_id'])) {
+                $studentUserId = (int)$leadStudent['existing_student_user_id'];
+                self::updateExistingStudent($ctx, $studentUserId, $leadStudent, $opts);
+                // Only a missing link: re-linking would blank the parent's role.
+                if ($studentUserId !== $parentUserId
+                    && !StudentTeacherManagement::isParentOf($parentUserId, $studentUserId)) {
+                    StudentTeacherManagement::linkParentChild($ctx, $parentUserId, $studentUserId);
+                }
+                self::pdo()->prepare('UPDATE lead_students SET converted_student_user_id = ? WHERE id = ?')
+                    ->execute([$studentUserId, $leadStudentId]);
+                $studentUserIds[$leadStudentId] = $studentUserId;
+                continue;
+            }
 
             $studentUserId = UserManagement::createUser($ctx, [
                 'first_name' => (string)$leadStudent['first_name'],
@@ -1041,21 +1079,45 @@ class LeadManagement {
                 ?: (int)($leadStudent['lesson_length_minutes'] ?? 0)
                 ?: 30;
             $reservationSemesterId = (int)($reservation['semester_id'] ?? $semesterId);
-            $reservationIds[] = ReservationManagement::createReservation($ctx, [
-                'semester_id' => $reservationSemesterId,
+            $slot = [
                 'teacher_user_id' => (int)$reservation['teacher_user_id'],
                 'location_id' => (int)($reservation['location_id'] ?? 0),
-                'student_user_id' => $studentUserIds[$leadStudentId],
                 'day_of_week' => (int)($reservation['day_of_week'] ?? -1),
                 'start_time' => (string)($reservation['start_time'] ?? ''),
                 'duration_minutes' => $duration,
+            ];
+            $includeInstallmentFee = !empty($lead['installment_plan']) && !$confirmedStudentIds;
+
+            // A returning student may already hold a place this semester:
+            // that reservation is moved to the slot and advanced, never
+            // doubled. One staff have confirmed already is left as it is.
+            require_once __DIR__ . '/ReregistrationManagement.php';
+            $held = ReregistrationManagement::reservationHeldFor($leadStudent, $reservationSemesterId, $reservationIds);
+            if ($held) {
+                if ($held['status'] !== 'confirmed') {
+                    ReservationManagement::updateReservation($ctx, (int)$held['id'], $slot);
+                    ReservationManagement::setStatus(
+                        $ctx, (int)$held['id'], $confirmOnConvert ? 'confirmed' : 'pending_confirmation',
+                        ['include_installment_fee' => $includeInstallmentFee]
+                    );
+                }
+                $reservationIds[] = (int)$held['id'];
+                if ($confirmOnConvert) {
+                    $confirmedStudentIds[] = $studentUserIds[$leadStudentId];
+                    $chargedSemesterId = $chargedSemesterId ?? $reservationSemesterId;
+                }
+                continue;
+            }
+            $reservationIds[] = ReservationManagement::createReservation($ctx, $slot + [
+                'semester_id' => $reservationSemesterId,
+                'student_user_id' => $studentUserIds[$leadStudentId],
                 'status' => $confirmOnConvert ? 'confirmed' : 'pending_confirmation',
             ], $confirmOnConvert
                 ? [
                     'post_charges' => true,
                     // The installment fee is one per family: on the first
                     // student confirmed, when the family chose the plan.
-                    'include_installment_fee' => !empty($lead['installment_plan']) && !$confirmedStudentIds,
+                    'include_installment_fee' => $includeInstallmentFee,
                 ]
                 : ['post_charges' => false]);
             if ($confirmOnConvert) {
@@ -1155,6 +1217,50 @@ class LeadManagement {
         ];
     }
 
+    /**
+     * Put the contact details from a lead onto the parent's account. Blanks
+     * never erase anything. A re-registration also carries the name and phone
+     * the family has just checked; the email, being how they sign in, is only
+     * changed from their profile.
+     */
+    public static function updateFamilyAccountFromLead(UserContext $ctx, array $lead, ?int $parentUserId = null): void {
+        self::assertAdmin($ctx);
+        $parentUserId = $parentUserId ?? (int)$lead['reregistering_family_user_id'];
+        $columns = [
+            'address_street_1' => 'address_street_1', 'address_street_2' => 'address_street_2',
+            'address_city' => 'address_city', 'address_state' => 'address_state', 'address_zip' => 'address_zip',
+        ];
+        if (!empty($lead['reregistering_family_user_id'])) {
+            $columns += ['parent_first_name' => 'first_name', 'parent_last_name' => 'last_name', 'phone' => 'cell_phone'];
+        }
+        $fields = [];
+        foreach ($columns as $leadKey => $userKey) {
+            if (trim((string)($lead[$leadKey] ?? '')) !== '') {
+                $fields[$userKey] = (string)$lead[$leadKey];
+            }
+        }
+        if ($fields) {
+            UserManagement::updateProfile($ctx, $parentUserId, $fields);
+        }
+    }
+
+    // Converting a re-registration: the student exists, so their record is
+    // brought up to date with the form instead of a second one being made.
+    private static function updateExistingStudent(UserContext $ctx, int $studentUserId, array $leadStudent, array $opts): void {
+        UserManagement::updateProfile($ctx, $studentUserId, [
+            'first_name' => (string)$leadStudent['first_name'],
+            'last_name' => (string)$leadStudent['last_name'],
+        ]);
+        StudentTeacherManagement::ensureStudentProfile($ctx, $studentUserId, [
+            'date_of_birth' => trim((string)($opts['date_of_birth'] ?? '')) ?: null,
+            'class_of' => $leadStudent['class_of'] ?? null,
+        ]);
+        $instrumentId = (int)($opts['instrument_id'] ?? 0) ?: self::defaultInstrumentIdForLeadStudent($leadStudent);
+        if ($instrumentId) {
+            InstrumentCatalog::addStudentInstruments($ctx, $studentUserId, [$instrumentId]);
+        }
+    }
+
     // ===== Internals =====
 
     private static function assertAdmin(?UserContext $ctx): void {
@@ -1208,6 +1314,7 @@ class LeadManagement {
      * 'start_time','duration_minutes'], ...]. Two siblings picking the same
      * slot would each look free on its own, so the picks are checked against
      * each other first, then against the schedule. Throws ConflictException.
+     * A pick may carry 'held_reservation_id' (see withHeldReservations).
      */
     public static function assertPlacementsFree(array $picks): void {
         require_once __DIR__ . '/ScheduleConflicts.php';
@@ -1225,12 +1332,35 @@ class LeadManagement {
 
             $conflict = ScheduleConflicts::weeklySlotConflict(
                 (int)$pick['semester_id'], (int)$pick['teacher_user_id'], (int)$pick['day_of_week'],
-                (string)$pick['start_time'], (int)$pick['duration_minutes']
+                (string)$pick['start_time'], (int)$pick['duration_minutes'],
+                !empty($pick['held_reservation_id']) ? ['reservation_id' => (int)$pick['held_reservation_id']] : []
             );
             if ($conflict !== null) {
                 throw new ConflictException($conflict);
             }
         }
+    }
+
+    /**
+     * Mark each pick (keyed by lead student id) with the reservation a
+     * returning student already holds that semester. Converting moves that
+     * reservation, so it must not count as a clash with its own new slot.
+     */
+    public static function withHeldReservations(int $leadId, array $picks): array {
+        require_once __DIR__ . '/ReregistrationManagement.php';
+        $claimed = [];
+        foreach (self::studentsForLead($leadId) as $leadStudent) {
+            $id = (int)$leadStudent['id'];
+            if (!isset($picks[$id])) {
+                continue;
+            }
+            $held = ReregistrationManagement::reservationHeldFor($leadStudent, (int)$picks[$id]['semester_id'], $claimed);
+            if ($held) {
+                $claimed[] = (int)$held['id'];
+                $picks[$id]['held_reservation_id'] = (int)$held['id'];
+            }
+        }
+        return $picks;
     }
 
     /** The slots a set of convertLead $options would book, in assertPlacementsFree's shape. */
@@ -1256,7 +1386,7 @@ class LeadManagement {
                 'duration_minutes' => (int)($reservation['duration_minutes'] ?? 0) ?: ($lengths[(int)$leadStudentId] ?? 0) ?: 30,
             ];
         }
-        return $picks;
+        return self::withHeldReservations($leadId, $picks);
     }
 
     /**
@@ -1275,7 +1405,10 @@ class LeadManagement {
         }
         require_once __DIR__ . '/Billing.php';
         require_once __DIR__ . '/ReservationManagement.php';
-        $existingParent = UserManagement::findByEmailAnyState((string)$lead['email']);
+        // A re-registration names the family's account and its students.
+        $existingParent = !empty($lead['reregistering_family_user_id'])
+            ? UserManagement::findById((int)$lead['reregistering_family_user_id'])
+            : UserManagement::findByEmailAnyState((string)$lead['email']);
         $paidCents = (int)$lead['amount_paid_cents'];
         $picks = self::placementsInOptions($leadId, $options);
         $clash = null;
@@ -1298,6 +1431,7 @@ class LeadManagement {
                 'lead_student_id' => $leadStudentId,
                 'name' => trim($leadStudent['first_name'] . ' ' . $leadStudent['last_name']),
                 'already_converted_user_id' => !empty($leadStudent['converted_student_user_id']) ? (int)$leadStudent['converted_student_user_id'] : null,
+                'updates_existing_user_id' => !empty($leadStudent['existing_student_user_id']) ? (int)$leadStudent['existing_student_user_id'] : null,
                 'instrument_id' => (int)($options['students'][$leadStudentId]['instrument_id'] ?? 0)
                     ?: self::defaultInstrumentIdForLeadStudent($leadStudent),
                 'reservation' => null,

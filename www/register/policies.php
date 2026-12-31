@@ -7,7 +7,7 @@ $state = registration_require_step(3);
 
 $error = registration_flash_error();
 
-ApplicationUI::minimalHeaderHtml('Register — Policies');
+ApplicationUI::minimalHeaderHtml(registration_verb($state) . ' — Policies');
 ?>
 <div style="max-width:720px;margin:0 auto;">
   <h1>Policies and Procedures</h1>

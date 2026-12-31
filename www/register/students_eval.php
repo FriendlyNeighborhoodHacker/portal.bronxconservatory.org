@@ -14,6 +14,9 @@ require_csrf();
 
 $action = (string)($_POST['action'] ?? 'next');
 
+$state = registration_state();
+$reregister = $state['reregister'] ?? null;
+
 $students = [];
 foreach ((array)($_POST['students'] ?? []) as $student) {
     $students[] = [
@@ -24,6 +27,13 @@ foreach ((array)($_POST['students'] ?? []) as $student) {
         'lesson_length_minutes' => (int)($student['lesson_length_minutes'] ?? 30),
         'guitar_ensemble' => !empty($student['guitar_ensemble']) ? 1 : 0,
     ];
+    // Which renewed lesson this block is. Only one of the family's own, and
+    // only once, so the form cannot point at anybody else's.
+    $key = (string)($student['lesson_key'] ?? '');
+    if ($reregister && isset($reregister['lessons'][$key])
+        && !in_array($key, array_column($students, 'lesson_key'), true)) {
+        $students[array_key_last($students)]['lesson_key'] = $key;
+    }
 }
 if (!$students) {
     $students = [[]];
@@ -47,7 +57,8 @@ if ($online) {
     $scheduling['availability_blocks'] = [];
 }
 
-$state = registration_state();
+$scheduledFor = $reregister
+    ? ReregistrationManagement::schedulingAnswers(ReregistrationManagement::lessonsStillOnForm($reregister, $students)) : null;
 $state['students'] = $students;
 $state['scheduling'] = $scheduling;
 
@@ -61,6 +72,12 @@ if (str_starts_with($action, 'remove:')) {
     $index = (int)substr($action, 7);
     unset($state['students'][$index]);
     $state['students'] = array_values($state['students']) ?: [[]];
+    // The filled-in day, time and location describe the lessons on the form.
+    // If the family has not touched them, they follow the lessons that are left.
+    if ($reregister && $scheduling == $scheduledFor) {
+        $state['scheduling'] = ReregistrationManagement::schedulingAnswers(
+            ReregistrationManagement::lessonsStillOnForm($reregister, $state['students']));
+    }
     registration_save($state);
     header('Location: /register/students.php');
     exit;
@@ -86,6 +103,9 @@ foreach ($students as $i => $student) {
     if (!in_array($student['instrument'], LeadManagement::INSTRUMENT_CHOICES, true)) {
         registration_fail('Please choose an instrument for student ' . ($i + 1) . '.', '/register/students.php');
     }
+    if (!in_array($student['lesson_length_minutes'], LeadManagement::LESSON_LENGTHS, true)) {
+        registration_fail('Please choose a lesson length for student ' . ($i + 1) . '.', '/register/students.php');
+    }
     // "Class of" is optional — only a value that was actually typed is checked.
     if ($student['class_of'] !== ''
         && (!preg_match('/^\d{4}$/', $student['class_of'])
@@ -104,7 +124,22 @@ if ($complete === 0) {
 if ($scheduling['location_preference'] === '') {
     registration_fail('Please choose a location preference.', '/register/students.php');
 }
-if (!$online && !$scheduling['availability_blocks']) {
+if ($reregister) {
+    $renewed = ReregistrationManagement::lessonsStillOnForm($reregister, $students);
+    foreach ($renewed as $lesson) {
+        $was = $lesson['is_online'] ? LeadManagement::ONLINE_LOCATION_PREFERENCE : $lesson['location_name'];
+        if (!$lesson['location_available'] && $scheduling['location_preference'] === $was) {
+            registration_fail($was . ' is not available this semester. Please choose another location.', '/register/students.php');
+        }
+    }
+    if (!$online && ReregistrationManagement::unavailable($renewed)['time'] && !$scheduling['preferred_days']) {
+        registration_fail('Your lesson time is no longer available. Please choose the day(s) you prefer.', '/register/students.php');
+    }
+}
+// A lesson outside the listed time blocks (an evening, say) can still be kept as it is.
+$keepsUnlistedTime = $reregister && $scheduledFor['availability_blocks'] === []
+    && !registration_lesson_changes($state);
+if (!$online && !$scheduling['availability_blocks'] && !$keepsUnlistedTime) {
     registration_fail('Please check at least one time block you can attend.', '/register/students.php');
 }
 

@@ -19,14 +19,17 @@ if (!$lead) {
     exit;
 }
 
+$reregistered = !empty($lead['reregistering_family_user_id']);
+// Kept the same lessons and paid in full: they are confirmed already.
+$confirmed = $reregistered && !empty($lead['keeps_current_lessons']) && !empty($lead['converted_at']);
 $paid = (int)$lead['amount_paid_cents'] > 0;
 $payFlag = (string)($_GET['pay'] ?? '');
 $canRetry = !$paid && StripeCheckout::isConfigured() && (int)$lead['amount_due_now_cents'] > 0;
 
-ApplicationUI::minimalHeaderHtml('Registration Received');
+ApplicationUI::minimalHeaderHtml($reregistered ? 'Re-registration Received' : 'Registration Received');
 ?>
 <div style="max-width:640px;margin:0 auto;text-align:center;">
-  <h1>Thank you for registering<?=$paid ? ' — payment received!' : '!'?> 🎵</h1>
+  <h1>Thank you for <?=$reregistered ? 're-registering' : 'registering'?><?=$paid ? ' — payment received!' : '!'?> 🎵</h1>
 
   <?php if ($payFlag === 'canceled' && !$paid): ?>
     <p class="error" style="text-align:left;">Checkout was canceled — nothing was charged.
@@ -47,12 +50,17 @@ ApplicationUI::minimalHeaderHtml('Registration Received');
       us at <?=h(Settings::contactPhone())?> if you're unsure.</p>
   <?php endif; ?>
 
-  <p>Thank you for registering for the Bronx Conservatory of Music! If you have not
+  <?php if ($confirmed): ?>
+  <p>Your lessons are <strong>confirmed</strong> for <?=h(ucfirst((string)$lead['season']) . ' ' . $lead['year'])?>, at the
+    same times as before. You can see them on your calendar.</p>
+  <?php else: ?>
+  <p>Thank you for <?=$reregistered ? 're-registering' : 'registering'?> for the Bronx Conservatory of Music! If you have not
     heard from our team within <strong>5 business days</strong> of registering, please
     reach out via email or phone at
     <a href="mailto:info@bronxconservatory.org">info@bronxconservatory.org</a> or
     <a href="tel:+17188417415"><?=h(Settings::contactPhone())?></a>.
     Thank you and we can't wait to make music together!</p>
+  <?php endif; ?>
 
   <p class="small">A confirmation email with a review of your registration was sent to
     <strong><?=h($lead['email'])?></strong>.</p>
@@ -69,6 +77,6 @@ ApplicationUI::minimalHeaderHtml('Registration Received');
     <p class="small">We'll arrange payment with you when we call to confirm your schedule.</p>
   <?php endif; ?>
 
-  <p style="margin-top:24px;"><a class="btn-outline" href="/welcome.php">Done</a></p>
+  <p style="margin-top:24px;"><a class="btn-outline" href="<?=$reregistered ? '/index.php' : '/welcome.php'?>">Done</a></p>
 </div>
 <?php ApplicationUI::minimalFooterHtml(); ?>

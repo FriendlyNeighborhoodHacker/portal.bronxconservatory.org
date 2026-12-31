@@ -694,6 +694,8 @@ CREATE TABLE leads (
   semester_id INT DEFAULT NULL COMMENT 'The semester registration was open for at submit time; always NULL for inquiries',
   status ENUM('new','contacted','scheduled','converted','declined') NOT NULL DEFAULT 'new',
   source ENUM('registration','inquiry') NOT NULL DEFAULT 'registration' COMMENT 'Which public form produced this lead',
+  reregistering_family_user_id INT DEFAULT NULL COMMENT 'Re-registration: the existing parent (or adult student) account; NULL = a new registration',
+  keeps_current_lessons TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Re-registration: 1 = every lesson was kept as it was, so payment in full confirms it',
   parent_first_name VARCHAR(100) NOT NULL,
   parent_last_name VARCHAR(100) NOT NULL,
   email VARCHAR(255) NOT NULL,
@@ -733,6 +735,7 @@ CREATE TABLE leads (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_lead_semester FOREIGN KEY (semester_id) REFERENCES semesters(id) ON DELETE SET NULL,
+  CONSTRAINT fk_lead_rereg_family FOREIGN KEY (reregistering_family_user_id) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT fk_lead_conv_parent FOREIGN KEY (converted_parent_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
@@ -760,9 +763,13 @@ CREATE TABLE lead_students (
   instruments_other VARCHAR(200) DEFAULT NULL,
   lesson_length_minutes INT DEFAULT NULL COMMENT 'Registration only: 30 or 60. NULL on inquiry leads',
   guitar_ensemble TINYINT(1) NOT NULL DEFAULT 0,
+  existing_student_user_id INT DEFAULT NULL COMMENT 'Re-registration: the student this row is about; converting updates them',
+  renewed_reservation_id INT DEFAULT NULL COMMENT 'Re-registration: the lesson being renewed (this semester pending, or last semester)',
   converted_student_user_id INT DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_ls_lead FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ls_existing_student FOREIGN KEY (existing_student_user_id) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_ls_renewed_reservation FOREIGN KEY (renewed_reservation_id) REFERENCES semester_lesson_reservations(id) ON DELETE SET NULL,
   CONSTRAINT fk_ls_conv_student FOREIGN KEY (converted_student_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 

@@ -44,7 +44,7 @@ if ($clientSecret === '' || $intentLeadId !== $leadId) {
             $leadId,
             $dueNow,
             (string)$lead['email'],
-            'BCM registration — ' . $lead['parent_first_name'] . ' ' . $lead['parent_last_name']
+            (!empty($lead['reregistering_family_user_id']) ? 'BCM re-registration — ' : 'BCM registration — ') . $lead['parent_first_name'] . ' ' . $lead['parent_last_name']
         );
         LeadManagement::attachPaymentIntent(null, $leadId, $intent['id']);
         $clientSecret = $intent['client_secret'];
@@ -61,7 +61,7 @@ if ($clientSecret === '' || $intentLeadId !== $leadId) {
 
 $publishableKey = defined('STRIPE_PUBLISHABLE_KEY') ? STRIPE_PUBLISHABLE_KEY : '';
 
-ApplicationUI::minimalHeaderHtml('Register — Checkout');
+ApplicationUI::minimalHeaderHtml(registration_verb(registration_state()) . ' — Checkout');
 ?>
 <div style="max-width:720px;margin:0 auto;">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">

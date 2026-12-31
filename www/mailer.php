@@ -480,7 +480,7 @@ function send_lead_registration_email(array $lead, array $students, array $quote
   // properties. #00132A is the portal's navy (www/styles.css :root).
   $html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#00132A;">'
     . '<p>Hello ' . $e($lead['parent_first_name']) . ',</p>'
-    . '<p>Thank you for registering' . $semesterLabel . ' at the Bronx Conservatory of Music! '
+    . '<p>Thank you for ' . (!empty($lead['reregistering_family_user_id']) ? 're-registering' : 'registering') . $semesterLabel . ' at the Bronx Conservatory of Music! '
     . 'If you have not heard from our team within 5 business days of registering, please reach '
     . 'out via email or phone at info@bronxconservatory.org or ' . $e(Settings::contactPhone()) . '. '
     . 'Thank you and we can\'t wait to make music together!</p>'
@@ -501,7 +501,8 @@ function send_lead_registration_email(array $lead, array $students, array $quote
 
   return send_email(
     (string)$lead['email'],
-    'Welcome to the Bronx Conservatory of Music!',
+    !empty($lead['reregistering_family_user_id'])
+      ? 'Your Bronx Conservatory of Music re-registration' : 'Welcome to the Bronx Conservatory of Music!',
     $html,
     trim($lead['parent_first_name'] . ' ' . $lead['parent_last_name'])
   );

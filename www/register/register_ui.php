@@ -9,6 +9,7 @@ require_once __DIR__ . '/../recaptcha.php';
 require_once __DIR__ . '/../lib/SemesterManagement.php';
 require_once __DIR__ . '/../lib/LeadManagement.php';
 require_once __DIR__ . '/../lib/InquiryManagement.php';
+require_once __DIR__ . '/../lib/ReregistrationManagement.php';
 
 const REGISTRATION_STEPS = ['Family', 'Students', 'Policies', 'Payment Plan', 'Review', 'Checkout'];
 
@@ -50,6 +51,13 @@ function registration_semester_label(array $semester): string {
 // ===== Wizard state ($_SESSION['registration_wizard']) =====
 
 function registration_state(): array {
+    // A re-registration holds a family's details, so it lasts only while the
+    // person who started it is signed in, and only for the semester it is for.
+    $reregister = $_SESSION['registration_wizard']['reregister'] ?? null;
+    if ($reregister && ((int)$reregister['user_id'] !== (int)($_SESSION['uid'] ?? 0)
+        || (int)$reregister['semester_id'] !== (int)Settings::registrationSemesterId())) {
+        registration_reset();
+    }
     return (array)($_SESSION['registration_wizard'] ?? [
         'family' => [],
         'students' => [[]], // one empty block to start
@@ -66,6 +74,33 @@ function registration_save(array $state): void {
 
 function registration_reset(): void {
     unset($_SESSION['registration_wizard'], $_SESSION['registration_draft_id']);
+}
+
+// ===== Re-registration (register/reregister.php) =====
+// The same wizard, started by a signed-in family with their answers filled in.
+// $state['reregister'] is what marks it; see ReregistrationManagement.
+
+function registration_is_reregistration(array $state): bool {
+    return !empty($state['reregister']);
+}
+
+/** "Re-register" or "Register", for titles and headings. */
+function registration_verb(array $state): string {
+    return registration_is_reregistration($state) ? 'Re-register' : 'Register';
+}
+
+/** What the family changed about their lessons; [] when nothing (or a new registration). */
+function registration_lesson_changes(array $state): array {
+    return registration_is_reregistration($state)
+        ? ReregistrationManagement::lessonChanges(
+            $state['reregister'], registration_clean_students($state), (array)$state['scheduling'])
+        : [];
+}
+
+/** The red line above a field whose earlier answer is no longer on offer. */
+function registration_availability_changed_html(bool $show): string {
+    return $show
+        ? '<p class="error" role="alert">' . h(ReregistrationManagement::AVAILABILITY_CHANGED) . '</p>' : '';
 }
 
 // The drop-off draft (incomplete_inquiries row) this wizard has been saving

@@ -20,13 +20,28 @@ $quote = LeadManagement::priceQuote((int)$semester['id'], $students, $installmen
 $twoRates = SemesterManagement::hasNonresidentPricing($semester);
 $stripeReady = StripeCheckout::isConfigured();
 
-ApplicationUI::minimalHeaderHtml('Register — Review');
+$reregister = $state['reregister'] ?? null;
+$changes = registration_lesson_changes($state);
+
+ApplicationUI::minimalHeaderHtml(registration_verb($state) . ' — Review');
 ?>
 <div style="max-width:720px;margin:0 auto;">
   <h1>Review &amp; <?=$stripeReady ? 'Checkout' : 'Submit'?></h1>
   <?=registration_steps_html(5)?>
 
   <?php if ($error): ?><p class="error"><?=h($error)?></p><?php endif; ?>
+
+  <?php if ($reregister && !$changes): ?>
+  <p class="flash"><strong>You are keeping the same lessons.</strong>
+    <?php if ($installment || !$stripeReady): ?>
+      Your time is saved, and our staff will contact you to confirm it.
+    <?php else: ?>
+      Once you pay in full, they are confirmed for <?=h(registration_semester_label($semester))?>.
+    <?php endif; ?></p>
+  <?php elseif ($reregister): ?>
+  <p class="flash"><strong>You changed <?=h(implode(', ', $changes))?>.</strong>
+    Our staff will use your preferences to arrange your lessons and will contact you to confirm them.</p>
+  <?php endif; ?>
 
   <div class="card">
     <h3 style="margin-top:0;">Tuition &amp; fees</h3>
@@ -88,11 +103,13 @@ ApplicationUI::minimalHeaderHtml('Register — Review');
         if (trim((string)($student['class_of'] ?? '')) !== ''): ?> (Class of <?=h($student['class_of'])?>)<?php endif; ?>
       — <?=h($student['instrument'])?>,
       <?=(int)$student['lesson_length_minutes']?>-minute lessons<?=!empty($student['guitar_ensemble']) ? ' + Guitar Ensemble' : ''?>
+      <?php $lesson = $reregister && !$changes ? ($reregister['lessons'][$student['lesson_key'] ?? ''] ?? null) : null; ?>
+      <?php if ($lesson): ?><br><?=h(ReregistrationManagement::lessonTimeLabel($lesson))?>, <?=h($lesson['location_name'])?><?php endif; ?>
     </p>
     <?php endforeach; ?>
     <p class="small">
       Location: <?=h($scheduling['location_preference'] ?? '—')?>
-      <?php if (!$online): ?><br>
+      <?php if (!$online && !($reregister && !$changes)): ?><br>
       Days: <?=h(implode(', ', (array)($scheduling['preferred_days'] ?? [])) ?: '—')?> ·
       Times: <?=h(implode(', ', (array)($scheduling['availability_blocks'] ?? [])) ?: '—')?>
       <?php endif; ?>
@@ -108,7 +125,7 @@ ApplicationUI::minimalHeaderHtml('Register — Review');
     <div class="actions">
       <a class="btn-outline" href="/register/payment_plan.php">Back</a>
       <button type="submit" class="btn-cta">
-        <?=$stripeReady ? 'Continue to Checkout' : 'Submit Registration'?>
+        <?=$stripeReady ? 'Continue to Checkout' : ($reregister ? 'Submit Re-registration' : 'Submit Registration')?>
       </button>
     </div>
     <?php if (!$stripeReady): ?>

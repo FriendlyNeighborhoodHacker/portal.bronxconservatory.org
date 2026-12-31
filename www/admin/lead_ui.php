@@ -47,6 +47,9 @@ function lead_is_inquiry(array $lead): bool {
 function lead_source_html(array $lead): string {
     $source = (string)($lead['source'] ?? 'registration');
     $label = LeadManagement::SOURCE_LABELS[$source] ?? $source;
+    if (!empty($lead['reregistering_family_user_id'])) {
+        $label = 'Re-registration';
+    }
     return '<span class="status-pill lead-source-' . h($source) . '">' . h($label) . '</span>';
 }
 
