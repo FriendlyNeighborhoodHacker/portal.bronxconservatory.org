@@ -59,7 +59,8 @@ define('REMEMBER_TOKEN_KEY', '');
 // Empty values disable online checkout. Full walkthrough: docs/stripe-setup.md.
 //
 // PAYMENT_TEST_MODE true: every page shows "PAYMENT TEST MODE — no real
-// charges" in the thin yellow strip at the top, for everyone. Set it while
+// charges", plus Stripe's test card numbers, in the thin yellow strip at
+// the top, for everyone. Set it while
 // the keys below are Stripe TEST keys. (The strip also appears by itself
 // whenever the keys start with sk_test_ / pk_test_; the flag does not change
 // which keys are used.) Remove it when the live keys go back in.

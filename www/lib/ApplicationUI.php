@@ -487,6 +487,15 @@ class ApplicationUI {
         return false;
     }
 
+    /**
+     * Stripe's test cards, shown in the strip while payments are pretend (the
+     * same list as docs/stripe-setup.md). Any future expiry, any CVC, any ZIP.
+     */
+    public const STRIPE_TEST_CARDS_HTML = 'Test cards: <strong>4242 4242 4242 4242</strong> succeeds'
+        . ' &middot; <strong>4000 0000 0000 0002</strong> declined'
+        . ' &middot; <strong>4000 0025 0000 3155</strong> extra bank verification'
+        . ' &mdash; any future expiry, any CVC, any ZIP';
+
     /** The strip's segments as HTML, in order; [] when there is nothing to say. */
     public static function siteBarParts(bool $isDevSite, array $emailRedirect, bool $viewerIsAdmin, bool $paymentTestMode = false): array {
         $parts = [];
@@ -495,6 +504,7 @@ class ApplicationUI {
         }
         if ($paymentTestMode) {
             $parts[] = '<strong>PAYMENT TEST MODE</strong> &mdash; no real charges';
+            $parts[] = self::STRIPE_TEST_CARDS_HTML;
         }
         if (!empty($emailRedirect['on'])) {
             if (!$viewerIsAdmin) {

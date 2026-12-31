@@ -207,7 +207,7 @@ final class RealDataLoaderTest extends TestCase
             }
         }
         $this->assertSame(
-            ['<strong>PAYMENT TEST MODE</strong> &mdash; no real charges'],
+            ['<strong>PAYMENT TEST MODE</strong> &mdash; no real charges', ApplicationUI::STRIPE_TEST_CARDS_HTML],
             ApplicationUI::siteBarParts(false, $off, false, true)
         );
 
