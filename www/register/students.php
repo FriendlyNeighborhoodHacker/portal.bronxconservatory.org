@@ -37,7 +37,7 @@ $lessons = $reregister ? ReregistrationManagement::lessonsStillOnForm($reregiste
 $unavailable = ReregistrationManagement::unavailable($lessons);
 $goneLocations = [];
 $locationChoices = [];
-$dayChoices = ['Saturday', 'Tuesday'];
+$dayChoices = ['Saturday', 'Tuesday', 'Thursday'];
 foreach ($lessons as $lesson) {
     if (!$lesson['location_available']) {
         $goneLocations[] = $lesson['is_online'] ? LeadManagement::ONLINE_LOCATION_PREFERENCE : $lesson['location_name'];
@@ -149,19 +149,19 @@ ApplicationUI::minimalHeaderHtml(registration_verb($state) . ' — Students');
     <h3>Location Preference</h3>
     <p class="form-question" id="q-location">Bronx Conservatory of Music has two locations,
       and also teaches online. Please indicate your preference here.
-      <span class="small">PLEASE NOTE: if you want a weekday evening, select
-      Bronx Community College.</span></p>
+      <span class="small">PLEASE NOTE: if you want a weekday afternoon, select
+      Access Bronx Charter Elementary School.</span></p>
     <?=registration_availability_changed_html($unavailable['location'] && ($scheduling['location_preference'] ?? '') === '')?>
     <div class="choice-list choice-indent" role="radiogroup" aria-labelledby="q-location">
       <label class="inline">
         <input type="radio" name="location_preference" value="Bronx Community College"<?=$locationAttrs('Bronx Community College')?>>
         <span><strong>Bronx Community College</strong>, 200 Hall of Fame Terrace (ample parking) —
-          Saturdays 9:00am–6:00pm; Tuesday evenings 3:30pm–8:00pm</span>
+          Saturdays 9:00am–6:00pm <em>(Saturdays only)</em></span>
       </label>
       <label class="inline">
         <input type="radio" name="location_preference" value="Access Bronx Charter School"<?=$locationAttrs('Access Bronx Charter School')?>>
         <span><strong>Access Bronx Charter Elementary School</strong>, 388 Willis Ave —
-          Saturdays 9:00am–2:00pm <em>(Saturdays only)</em></span>
+          Saturdays 9:00am–2:00pm; Tuesdays and Thursdays 3:00pm–6:00pm</span>
       </label>
       <?php foreach ($locationChoices as $value => $label): ?>
       <label class="inline">
@@ -211,7 +211,7 @@ ApplicationUI::minimalHeaderHtml(registration_verb($state) . ' — Students');
     </div>
 
     <h3>Additional Information</h3>
-    <label><span class="label-prose">Are you only available Tuesdays after 5:00? Need to leave
+    <label><span class="label-prose">Are you only available Thursdays after 4:00? Need to leave
       by 10:30 on Saturday? Please use this (optional) space to let us know any particular
       constraints/requests that you have, or further clarify the info given above.</span>
       <textarea name="scheduling_notes" rows="3"><?=h($scheduling['notes'] ?? '')?></textarea>
