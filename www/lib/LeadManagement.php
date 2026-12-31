@@ -140,23 +140,89 @@ class LeadManagement {
             && Billing::familyRegistrationFeeCharged((int)$user['id'], $semesterId);
     }
 
-    /**
-     * The days each in-person location teaches, as offered on the
-     * registration form. A location not listed here (a returning student's
-     * other site, "Same locations as now") puts no limit on the days.
-     */
-    public const LOCATION_DAYS = [
-        'Bronx Community College' => ['Saturday'],
-        'Access Bronx Charter School' => ['Saturday', 'Tuesday', 'Thursday'],
+    /** Each availability block's span, in hours on a 24-hour clock. */
+    public const AVAILABILITY_BLOCK_HOURS = [
+        '9-11' => [9, 11],
+        '11-1' => [11, 13],
+        '1-3' => [13, 15],
+        '3-5' => [15, 17],
+        '5-7' => [17, 19],
     ];
+
+    /**
+     * The days each in-person location teaches, and its hours on each (24-hour
+     * clock, fractions allowed: 15.5 is 3:30pm), as offered on the registration
+     * form. A location not listed here (a returning student's other site,
+     * "Same locations as now") puts no limit on the days or times.
+     */
+    public const LOCATION_HOURS = [
+        'Bronx Community College' => [
+            'Saturday' => [9, 18],
+        ],
+        'Access Bronx Charter School' => [
+            'Saturday' => [9, 14],
+            'Tuesday' => [15, 18],
+            'Thursday' => [15, 18],
+        ],
+    ];
+
+    /**
+     * The availability blocks open at a location on a day: those overlapping
+     * its hours at all, since a family checks times they can attend "in whole
+     * or in part". Every block at a location that isn't listed; none on a
+     * day a listed location doesn't teach.
+     */
+    public static function blocksOffered(string $location, string $day): array {
+        if (!isset(self::LOCATION_HOURS[$location])) {
+            return array_keys(self::AVAILABILITY_BLOCKS);
+        }
+        $hours = self::LOCATION_HOURS[$location][$day] ?? null;
+        if ($hours === null) {
+            return [];
+        }
+        return array_keys(array_filter(self::AVAILABILITY_BLOCK_HOURS,
+            fn($block) => $block[0] < $hours[1] && $block[1] > $hours[0]));
+    }
+
+    /**
+     * Location → day → open blocks, for the registration form's script.
+     * @return array<string, array<string, string[]>>
+     */
+    public static function locationBlocks(): array {
+        $map = [];
+        foreach (self::LOCATION_HOURS as $location => $days) {
+            foreach (array_keys($days) as $day) {
+                $map[$location][$day] = self::blocksOffered($location, $day);
+            }
+        }
+        return $map;
+    }
 
     /** The preferred days that the chosen location does not teach on. */
     public static function daysNotOffered(array $scheduling): array {
-        $offered = self::LOCATION_DAYS[(string)($scheduling['location_preference'] ?? '')] ?? null;
-        if ($offered === null) {
+        $days = self::LOCATION_HOURS[(string)($scheduling['location_preference'] ?? '')] ?? null;
+        if ($days === null) {
             return [];
         }
-        return array_values(array_diff((array)($scheduling['preferred_days'] ?? []), $offered));
+        return array_values(array_diff((array)($scheduling['preferred_days'] ?? []), array_keys($days)));
+    }
+
+    /**
+     * The checked availability blocks the chosen location is closed for on
+     * every chosen day (on any of its days when no day is chosen).
+     */
+    public static function blocksNotOffered(array $scheduling): array {
+        $location = (string)($scheduling['location_preference'] ?? '');
+        $days = self::LOCATION_HOURS[$location] ?? null;
+        if ($days === null) {
+            return [];
+        }
+        $chosen = array_intersect((array)($scheduling['preferred_days'] ?? []), array_keys($days)) ?: array_keys($days);
+        $open = [];
+        foreach ($chosen as $day) {
+            $open = array_merge($open, self::blocksOffered($location, $day));
+        }
+        return array_values(array_diff((array)($scheduling['availability_blocks'] ?? []), $open));
     }
 
     public static function wantsOnlineLessons(array $scheduling): bool {

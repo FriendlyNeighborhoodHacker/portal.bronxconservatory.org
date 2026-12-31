@@ -245,20 +245,36 @@ ApplicationUI::minimalHeaderHtml(registration_verb($state) . ' — Students');
   var online = <?=json_encode(LeadManagement::ONLINE_LOCATION_PREFERENCE)?>;
   var alwaysNonresident = <?=json_encode($twoRates && !$isResident)?>;
   var twoRates = <?=json_encode($twoRates)?>;
-  var locationDays = <?=json_encode(LeadManagement::LOCATION_DAYS)?>;
+  // Location → day → open time blocks; a location not listed limits nothing.
+  var locationBlocks = <?=json_encode(LeadManagement::locationBlocks())?>;
   var block = document.getElementById('inPersonScheduling');
   var radios = document.querySelectorAll('input[name="location_preference"]');
   function refresh() {
     var checked = document.querySelector('input[name="location_preference"]:checked');
     var isOnline = !!checked && checked.value === online;
     block.classList.toggle('hidden', isOnline);
-    // Only the days the chosen location teaches can be picked.
-    var offered = checked ? locationDays[checked.value] : null;
-    document.querySelectorAll('input[name="preferred_days[]"]').forEach(function (box) {
-      var allowed = !offered || offered.indexOf(box.value) !== -1;
+    // Only the days the chosen location teaches can be picked, and only the
+    // times it is open on the chosen days (on any of its days, before a day
+    // is chosen).
+    var hours = checked ? locationBlocks[checked.value] : null;
+    function allow(box, allowed) {
       box.disabled = !allowed;
       if (!allowed) box.checked = false;
       box.closest('label').classList.toggle('is-disabled', !allowed);
+    }
+    var days = [];
+    document.querySelectorAll('input[name="preferred_days[]"]').forEach(function (box) {
+      allow(box, !hours || hours.hasOwnProperty(box.value));
+      if (box.checked) days.push(box.value);
+    });
+    var openBlocks = null;
+    if (hours) {
+      if (!days.length) days = Object.keys(hours);
+      openBlocks = [];
+      days.forEach(function (day) { openBlocks = openBlocks.concat(hours[day]); });
+    }
+    document.querySelectorAll('input[name="availability_blocks[]"]').forEach(function (box) {
+      allow(box, !openBlocks || openBlocks.indexOf(box.value) !== -1);
     });
     if (!twoRates) return;
     var key = (isOnline || alwaysNonresident) ? 'priceNonresident' : 'priceResident';
@@ -267,6 +283,9 @@ ApplicationUI::minimalHeaderHtml(registration_verb($state) . ' — Students');
     });
   }
   radios.forEach(function (radio) { radio.addEventListener('change', refresh); });
+  document.querySelectorAll('input[name="preferred_days[]"]').forEach(function (box) {
+    box.addEventListener('change', refresh);
+  });
   refresh();
 })();
 </script>

@@ -95,6 +95,27 @@ final class LeadManagementTest extends TestCase
         $this->assertSame([], $at('', ['Tuesday']));
     }
 
+    public function testTimeBlocksMustBeOnesTheLocationIsOpenOnTheChosenDays(): void
+    {
+        $this->assertSame(['9-11', '11-1', '1-3'], LeadManagement::blocksOffered('Access Bronx Charter School', 'Saturday'));
+        $this->assertSame(['3-5', '5-7'], LeadManagement::blocksOffered('Access Bronx Charter School', 'Tuesday'));
+        // Open until 6: the 5–7 block counts, as families check times they can attend in part.
+        $this->assertSame(['9-11', '11-1', '1-3', '3-5', '5-7'], LeadManagement::blocksOffered('Bronx Community College', 'Saturday'));
+        $this->assertSame([], LeadManagement::blocksOffered('Bronx Community College', 'Tuesday'));
+        $this->assertCount(5, LeadManagement::blocksOffered('Some Other Site', 'Tuesday'));
+
+        $closed = fn(string $location, array $days, array $blocks) => LeadManagement::blocksNotOffered(
+            ['location_preference' => $location, 'preferred_days' => $days, 'availability_blocks' => $blocks]);
+
+        $this->assertSame(['3-5'], $closed('Access Bronx Charter School', ['Saturday'], ['9-11', '3-5']));
+        $this->assertSame(['9-11'], $closed('Access Bronx Charter School', ['Thursday'], ['9-11', '5-7']));
+        // Saturday and Tuesday together open both sets of blocks.
+        $this->assertSame([], $closed('Access Bronx Charter School', ['Saturday', 'Tuesday'], ['9-11', '3-5']));
+        // No day chosen yet: any of the location's days counts.
+        $this->assertSame([], $closed('Access Bronx Charter School', [], ['9-11', '5-7']));
+        $this->assertSame([], $closed('Some Other Site', ['Saturday'], ['5-7']));
+    }
+
     public function testNonresidentPricingAppliesOutsideTheBronxAndOnline(): void
     {
         $bronx = $this->parent();

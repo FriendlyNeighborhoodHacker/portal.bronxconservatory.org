@@ -131,6 +131,14 @@ if (!$online && ($wrongDays = LeadManagement::daysNotOffered($scheduling))) {
         '/register/students.php'
     );
 }
+if (!$online && ($wrongBlocks = LeadManagement::blocksNotOffered($scheduling))) {
+    registration_fail(
+        $scheduling['location_preference'] . ' is not open '
+            . implode(' or ', array_map(fn($b) => LeadManagement::AVAILABILITY_BLOCKS[$b], $wrongBlocks))
+            . ' on the day(s) you chose. Please choose a different time, day or location.',
+        '/register/students.php'
+    );
+}
 if ($reregister) {
     $renewed = ReregistrationManagement::lessonsStillOnForm($reregister, $students);
     foreach ($renewed as $lesson) {
