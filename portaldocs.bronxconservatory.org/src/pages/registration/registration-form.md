@@ -21,7 +21,10 @@ told registration is closed.
    choices include a combined "Cello/Bass" that an admin resolves to a real
    instrument at convert time), lesson length (30 or 60 minutes), optional
    Guitar Ensemble. Plus scheduling preferences: preferred
-   location (either site, or Online Lessons), preferred days, availability blocks (9–11, 11–1, 1–3, 3–5, 5–7),
+   location (either site, or Online Lessons), preferred days — only the days
+   that location teaches (`LeadManagement::LOCATION_DAYS`: Bronx Community
+   College Saturdays; Access Bronx Charter Saturdays, Tuesdays, Thursdays),
+   availability blocks (9–11, 11–1, 1–3, 3–5, 5–7),
    and free-text scheduling notes ("siblings need back-to-back").
 3. **Policies** (`policies.php`) — the conservatory's policies, agreed to with
    a timestamp (`policies_agreed_at`).

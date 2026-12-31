@@ -635,6 +635,12 @@ label.inline {
   gap: 0.5rem;
 }
 
+/* A choice the rest of the form rules out (a day the chosen location doesn't teach). */
+label.inline.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 input,
 textarea,
 select {

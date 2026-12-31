@@ -124,6 +124,13 @@ if ($complete === 0) {
 if ($scheduling['location_preference'] === '') {
     registration_fail('Please choose a location preference.', '/register/students.php');
 }
+if (!$online && ($wrongDays = LeadManagement::daysNotOffered($scheduling))) {
+    registration_fail(
+        $scheduling['location_preference'] . ' does not teach on ' . implode(' or ', $wrongDays)
+            . '. Please choose a different day or location.',
+        '/register/students.php'
+    );
+}
 if ($reregister) {
     $renewed = ReregistrationManagement::lessonsStillOnForm($reregister, $students);
     foreach ($renewed as $lesson) {

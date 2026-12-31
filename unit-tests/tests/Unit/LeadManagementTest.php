@@ -82,6 +82,19 @@ final class LeadManagementTest extends TestCase
         $this->assertFalse(LeadManagement::isBronxResident('', ''));
     }
 
+    public function testPreferredDaysMustBeOnesTheLocationTeaches(): void
+    {
+        $at = fn(string $location, array $days) =>
+            LeadManagement::daysNotOffered(['location_preference' => $location, 'preferred_days' => $days]);
+
+        $this->assertSame(['Tuesday', 'Thursday'], $at('Bronx Community College', ['Saturday', 'Tuesday', 'Thursday']));
+        $this->assertSame([], $at('Bronx Community College', ['Saturday']));
+        $this->assertSame([], $at('Access Bronx Charter School', ['Saturday', 'Tuesday', 'Thursday']));
+        // A location with no listed days (a returning student's other site) limits nothing.
+        $this->assertSame([], $at('Some Other Site', ['Tuesday']));
+        $this->assertSame([], $at('', ['Tuesday']));
+    }
+
     public function testNonresidentPricingAppliesOutsideTheBronxAndOnline(): void
     {
         $bronx = $this->parent();

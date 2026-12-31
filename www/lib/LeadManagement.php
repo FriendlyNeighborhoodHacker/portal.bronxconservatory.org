@@ -140,6 +140,25 @@ class LeadManagement {
             && Billing::familyRegistrationFeeCharged((int)$user['id'], $semesterId);
     }
 
+    /**
+     * The days each in-person location teaches, as offered on the
+     * registration form. A location not listed here (a returning student's
+     * other site, "Same locations as now") puts no limit on the days.
+     */
+    public const LOCATION_DAYS = [
+        'Bronx Community College' => ['Saturday'],
+        'Access Bronx Charter School' => ['Saturday', 'Tuesday', 'Thursday'],
+    ];
+
+    /** The preferred days that the chosen location does not teach on. */
+    public static function daysNotOffered(array $scheduling): array {
+        $offered = self::LOCATION_DAYS[(string)($scheduling['location_preference'] ?? '')] ?? null;
+        if ($offered === null) {
+            return [];
+        }
+        return array_values(array_diff((array)($scheduling['preferred_days'] ?? []), $offered));
+    }
+
     public static function wantsOnlineLessons(array $scheduling): bool {
         return (string)($scheduling['location_preference'] ?? '') === self::ONLINE_LOCATION_PREFERENCE;
     }

@@ -245,12 +245,21 @@ ApplicationUI::minimalHeaderHtml(registration_verb($state) . ' — Students');
   var online = <?=json_encode(LeadManagement::ONLINE_LOCATION_PREFERENCE)?>;
   var alwaysNonresident = <?=json_encode($twoRates && !$isResident)?>;
   var twoRates = <?=json_encode($twoRates)?>;
+  var locationDays = <?=json_encode(LeadManagement::LOCATION_DAYS)?>;
   var block = document.getElementById('inPersonScheduling');
   var radios = document.querySelectorAll('input[name="location_preference"]');
   function refresh() {
     var checked = document.querySelector('input[name="location_preference"]:checked');
     var isOnline = !!checked && checked.value === online;
     block.classList.toggle('hidden', isOnline);
+    // Only the days the chosen location teaches can be picked.
+    var offered = checked ? locationDays[checked.value] : null;
+    document.querySelectorAll('input[name="preferred_days[]"]').forEach(function (box) {
+      var allowed = !offered || offered.indexOf(box.value) !== -1;
+      box.disabled = !allowed;
+      if (!allowed) box.checked = false;
+      box.closest('label').classList.toggle('is-disabled', !allowed);
+    });
     if (!twoRates) return;
     var key = (isOnline || alwaysNonresident) ? 'priceNonresident' : 'priceResident';
     document.querySelectorAll('[data-rate-price]').forEach(function (el) {
