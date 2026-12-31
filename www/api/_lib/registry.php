@@ -32,7 +32,7 @@ $newPerson = ['first_name' => 'str', 'last_name' => 'str'] + $person;
 $studentProfile = ['date_of_birth' => 'date?', 'class_of' => 'int?', 'experience_level' => 'str:none|beginner|intermediate|advanced?', 'school_name' => 'str?', 'grade' => 'str?'];
 $fees = ['registration_fee_cents' => 'int?', 'lesson_fee_30_minutes_cents' => 'int?', 'lesson_fee_60_minutes_cents' => 'int?', 'guitar_ensemble_fee_cents' => 'int?',
          'lesson_fee_30_minutes_nonresident_cents' => 'int?', 'lesson_fee_60_minutes_nonresident_cents' => 'int?', 'guitar_ensemble_fee_nonresident_cents' => 'int?',
-         'recital_fee_cents' => 'int?', 'installment_plan_fee_cents' => 'int?', 'lessons_per_semester' => 'int?', 'second_installment_due_date' => 'date?'];
+         'recital_fee_cents' => 'int?', 'installment_plan_fee_cents' => 'int?', 'lessons_per_semester' => 'int?'];
 $assignment = ['semester_id' => 'semester', 'location_id' => 'int', 'teacher_user_id' => 'int', 'day_of_week' => 'int'];
 $inquiryContact = ['first_name' => 'str?', 'last_name' => 'str?', 'email' => 'str?', 'phone' => 'str?', 'newsletter_opt_in' => 'bool?', 'sms_consent' => 'bool?',
                    'address_country' => 'str?', 'address_street_1' => 'str?', 'address_street_2' => 'str?', 'address_city' => 'str?', 'address_state' => 'str?', 'address_zip' => 'str?'];

@@ -342,8 +342,7 @@ class SampleDataLoader {
             return [$id, ['label' => $label, 'created' => 0, 'updated' => 0, 'skipped' => 1]];
         }
         $id = SemesterManagement::createSemester(
-            $ctx, $spec['season'], (int)$spec['year'], $spec['start'], $spec['end'], self::PRICING,
-            SemesterManagement::midpointDate($spec['start'], $spec['end'])
+            $ctx, $spec['season'], (int)$spec['year'], $spec['start'], $spec['end'], self::PRICING
         );
         SemesterManagement::setActiveLocations($ctx, $id, $locationIds);
         return [$id, ['label' => $label, 'created' => 1, 'updated' => 0, 'skipped' => 0]];

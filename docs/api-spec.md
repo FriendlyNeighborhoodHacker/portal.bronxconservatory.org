@@ -389,7 +389,7 @@ Parameter lists are the intent; the registry is exact.
 | --- | --- | --- | --- | --- |
 | `list_semesters.php` | GET | | `listSemesters` | signed in |
 | `get_semester.php` | GET | `id?` | `find`, fee getters, `activeLocations`, `locationWeekdays` | signed in (fees: admin) |
-| `create_semester.php` | POST | `season, year, start_date, end_date`, fees, `second_installment_due_date?` | `createSemester` | admin · `semesters:write` |
+| `create_semester.php` | POST | `season, year, start_date, end_date`, fees (the second-installment due date is derived: start + 4 weeks) | `createSemester` | admin · `semesters:write` |
 | `update_semester.php` | POST | `id`, any of the above | `updateSemester` | admin · `semesters:write` |
 | `set_semester_locations.php` | POST | `semester_id, location_ids` | `setActiveLocations` | admin · `semesters:write` |
 | `set_location_weekdays.php` | POST | `semester_id, location_id, days` (`[{ day_of_week, start_time, end_time }]`) | `setLocationWeekdays` | admin · `semesters:write` |

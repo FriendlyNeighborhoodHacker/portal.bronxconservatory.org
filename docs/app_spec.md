@@ -332,8 +332,9 @@ quote is **frozen onto the lead at submit**, so a later price change never
 rewrites what a family was told. Payment (full, or fees + half tuition on the
 installment plan) is taken with an embedded Stripe form and **held on the lead**
 until conversion moves it onto a student's ledger. The remaining installment is
-due by the semester's **second installment due date** (a semester property,
-defaulted to the term's midpoint and shown wherever fees are presented); the
+due by the semester's **second installment due date** (always the first day
+of the semester's fifth week — four weeks after its start date, derived and never
+entered — and shown wherever fees are presented); the
 daily installment-fee sweep charges the plan fee to anyone still unpaid after
 the semester's first day.
 

@@ -21,11 +21,11 @@ class SemesterManagement {
 
     // ── Semesters ─────────────────────────────────────────────────────────
 
-    public static function createSemester(?UserContext $ctx, string $season, int $year, string $startDate, string $endDate, array $pricing = [], ?string $secondInstallmentDueDate = null): int {
+    public static function createSemester(?UserContext $ctx, string $season, int $year, string $startDate, string $endDate, array $pricing = []): int {
         self::assertAdmin($ctx);
         [$season, $year, $start, $end] = self::validateSemesterFields($season, $year, $startDate, $endDate);
         $pricing = self::validatePricingFields($pricing);
-        $secondDue = self::validateSecondInstallmentDueDate($secondInstallmentDueDate, $start, $end);
+        $secondDue = self::secondInstallmentDueDateFor($start);
         try {
             self::pdo()->prepare(
                 'INSERT INTO semesters (season, year, start_date, end_date, registration_fee, lesson_fee_30_minutes, lesson_fee_60_minutes, guitar_ensemble_fee, lesson_fee_30_minutes_nonresident, lesson_fee_60_minutes_nonresident, guitar_ensemble_fee_nonresident, recital_fee, installment_plan_fee, lessons_per_semester, second_installment_due_date, created_by_user_id)
@@ -62,8 +62,7 @@ class SemesterManagement {
         int $year,
         string $startDate,
         string $endDate,
-        array $pricing = [],
-        ?string $secondInstallmentDueDate = null
+        array $pricing = []
     ): void {
         self::assertAdmin($ctx);
         if (!self::find($semesterId)) {
@@ -71,7 +70,7 @@ class SemesterManagement {
         }
         [$season, $year, $start, $end] = self::validateSemesterFields($season, $year, $startDate, $endDate);
         $pricing = self::validatePricingFields($pricing);
-        $secondDue = self::validateSecondInstallmentDueDate($secondInstallmentDueDate, $start, $end);
+        $secondDue = self::secondInstallmentDueDateFor($start);
         try {
             self::pdo()->prepare(
                 'UPDATE semesters SET season=?, year=?, start_date=?, end_date=?, registration_fee=?, lesson_fee_30_minutes=?, lesson_fee_60_minutes=?, guitar_ensemble_fee=?, lesson_fee_30_minutes_nonresident=?, lesson_fee_60_minutes_nonresident=?, guitar_ensemble_fee_nonresident=?, recital_fee=?, installment_plan_fee=?, lessons_per_semester=?, second_installment_due_date=? WHERE id=?'
@@ -157,29 +156,21 @@ class SemesterManagement {
         return $out;
     }
 
-    /**
-     * Normalize the second-installment due date; null/blank stays null (the
-     * legacy half-way-lesson rule). The date must fall inside the semester.
-     */
-    private static function validateSecondInstallmentDueDate(?string $date, string $start, string $end): ?string {
-        if ($date === null || trim($date) === '') {
-            return null;
-        }
-        $normalized = self::normalizeDate($date, 'Second installment due date');
-        if ($normalized < $start || $normalized > $end) {
-            throw new InvalidArgumentException('Second installment due date must fall within the semester.');
-        }
-        return $normalized;
-    }
+    /** Installment plan: the remaining balance is due this many weeks after the semester starts. */
+    public const SECOND_INSTALLMENT_WEEKS = 4;
 
-    /** The midpoint of a date range — the default second-installment due date. */
-    public static function midpointDate(string $startDate, string $endDate): string {
+    /**
+     * The second-installment due date for a semester starting on $startDate:
+     * the first day of its fifth week (four weeks after the start date). It is
+     * always derived, never entered, and kept in step whenever the start date
+     * is saved.
+     */
+    public static function secondInstallmentDueDateFor(string $startDate): string {
         $start = strtotime($startDate);
-        $end = strtotime($endDate);
-        if ($start === false || $end === false) {
-            throw new InvalidArgumentException('Invalid date range.');
+        if ($start === false) {
+            throw new InvalidArgumentException('Invalid start date.');
         }
-        return date('Y-m-d', (int)(($start + $end) / 2));
+        return date('Y-m-d', strtotime('+' . self::SECOND_INSTALLMENT_WEEKS . ' weeks', $start));
     }
 
     public static function find(int $semesterId): ?array {
@@ -326,10 +317,10 @@ class SemesterManagement {
         return $weeks > 0 ? $weeks : 15;
     }
 
-    /** Installment plan: the date the remaining balance is due, or null (legacy rule). */
+    /** Installment plan: the date the remaining balance is due — the first day of the fifth week. */
     public static function secondInstallmentDueDate(array $semester): ?string {
-        $date = (string)($semester['second_installment_due_date'] ?? '');
-        return $date !== '' ? $date : null;
+        $start = (string)($semester['start_date'] ?? '');
+        return $start !== '' ? self::secondInstallmentDueDateFor($start) : null;
     }
 
     /**

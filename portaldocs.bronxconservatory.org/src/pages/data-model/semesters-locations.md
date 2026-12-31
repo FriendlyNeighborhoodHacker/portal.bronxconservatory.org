@@ -41,7 +41,7 @@ so each term can have its own prices):
 | `guitar_ensemble_fee_nonresident` | Non-residents / online students: Guitar Ensemble |
 | `recital_fee` | Charged per lesson block |
 | `installment_plan_fee` | One-time fee for paying tuition in two installments — opted into at confirmation, or applied by the daily sweep when a balance goes unpaid |
-| `second_installment_due_date` | Installment plan: when the remaining balance is due (defaults to the term's midpoint on create; `NULL` = legacy half-way-lesson rule) |
+| `second_installment_due_date` | Installment plan: when the remaining balance is due (always `start_date` + 4 weeks — the first day of the fifth week — set by the portal on every save) |
 | `lessons_per_semester` | Default 15; used for per-lesson price display on the registration form |
 
 The fee columns are `DECIMAL(8,2)` dollars; they are converted to integer

@@ -98,9 +98,8 @@ header_html('Edit Semester');
         <input type="text" name="pricing[installment_plan_fee]" value="<?=h((string)($old['pricing']['installment_plan_fee'] ?? $semester['installment_plan_fee']))?>">
       </label>
       <label>Second installment due date
-        <input type="date" name="second_installment_due_date"
-               value="<?=h((string)($old['second_installment_due_date'] ?? ($semester['second_installment_due_date'] ?? '')))?>">
-        <span class="small">When the remaining balance is due for families on the installment plan.</span>
+        <input type="text" value="<?=h(date('M j, Y', strtotime((string)SemesterManagement::secondInstallmentDueDate($semester))))?>" readonly>
+        <span class="small">Always the first day of the semester's fifth week (four weeks after the start date); it moves with the start date.</span>
       </label>
       <label>Lessons per semester
         <input type="number" name="pricing[lessons_per_semester]" min="1" value="<?=h((string)($old['pricing']['lessons_per_semester'] ?? $semester['lessons_per_semester']))?>">

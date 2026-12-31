@@ -118,8 +118,7 @@ class RealDataLoader {
             } else {
                 $semesterId = SemesterManagement::createSemester(
                     $ctx, (string)$spec['season'], (int)$spec['year'], (string)$spec['start'], (string)$spec['end'],
-                    (array)$spec['pricing'],
-                    SemesterManagement::midpointDate((string)$spec['start'], (string)$spec['end'])
+                    (array)$spec['pricing']
                 );
                 $steps[] = ['label' => $label, 'created' => 1, 'updated' => 0, 'skipped' => 0];
             }

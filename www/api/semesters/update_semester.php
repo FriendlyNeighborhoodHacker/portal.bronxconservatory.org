@@ -12,8 +12,7 @@ Api::run(__FILE__, function (UserContext $ctx, array $p): array|ApiFile {
         $p['year'] ?? (int)$current['year'],
         $p['start_date'] ?? (string)$current['start_date'],
         $p['end_date'] ?? (string)$current['end_date'],
-        ApiViews::semesterPricing($p, $current),
-        array_key_exists('second_installment_due_date', $p) ? $p['second_installment_due_date'] : ($current['second_installment_due_date'] ?? null)
+        ApiViews::semesterPricing($p, $current)
     );
     $semester = SemesterManagement::find($p['id']);
     return [

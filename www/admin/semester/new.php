@@ -84,8 +84,8 @@ header_html('New Semester');
         <input type="text" name="pricing[installment_plan_fee]" value="<?=h($old['pricing']['installment_plan_fee'] ?? '')?>">
       </label>
       <label>Second installment due date
-        <input type="date" name="second_installment_due_date" value="<?=h($old['second_installment_due_date'] ?? '')?>">
-        <span class="small">When the remaining balance is due for families on the installment plan. Defaults to the semester's midpoint if left blank.</span>
+        <input type="text" value="Set automatically" readonly>
+        <span class="small">Always the first day of the semester's fifth week (four weeks after the start date).</span>
       </label>
       <label>Lessons per semester
         <input type="number" name="pricing[lessons_per_semester]" min="1" value="<?=h($old['pricing']['lessons_per_semester'] ?? '15')?>">

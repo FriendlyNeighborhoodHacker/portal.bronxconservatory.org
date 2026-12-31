@@ -309,12 +309,13 @@ final class BillingTest extends TestCase
         $this->assertStringContainsString('half of the semester balance', $term['behind_reason']);
 
         // Half paid: the missed deadline is now the installment plan's
-        // half-way lesson.
+        // second-installment date, the start of the semester's fifth week.
         Billing::recordManualPayment($this->ctx, $student, 22000, date('Y-m-d'), $semesterId, 'Check #1');
         $term = Billing::balanceSummaryForStudent($student)['semesters'][0];
         $this->assertTrue($term['behind']);
         $this->assertStringContainsString('installment plan', $term['behind_reason']);
-        $this->assertStringContainsString('6th lesson', $term['behind_reason']);
+        $secondDue = SemesterManagement::secondInstallmentDueDate(SemesterManagement::find($semesterId));
+        $this->assertStringContainsString(date('M j, Y', strtotime($secondDue)), $term['behind_reason']);
 
         // The summary hands the same reasons up, labeled by term.
         $summary = Billing::balanceSummaryForStudent($student);

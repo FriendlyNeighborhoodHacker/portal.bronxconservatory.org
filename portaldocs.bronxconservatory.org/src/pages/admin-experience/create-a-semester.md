@@ -46,8 +46,9 @@ automatic charge-posting both pick the schedule from the family's address
 non-resident / online schedule for lessons at an online location.
 
 The **second installment due date** is when the remaining balance is due for
-families on the installment plan. Left blank, it defaults to the midpoint of
-the semester's dates; it appears in the fee notices on the registration form
+families on the installment plan. It is not entered: it is always the first
+day of the semester's fifth week (four weeks after the start date), and moves
+with the start date. It appears in the fee notices on the registration form
 and billing pages, and drives the "behind on payments" rule for
 installment-plan families (semesters without one fall back to the old
 half-way-lesson rule).
